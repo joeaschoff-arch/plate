@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.2';
+const VER='2.3';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -406,10 +406,10 @@ let sample=false,limits={images:true,webSearch:false};
 const getKey=()=>(ls.get('plate_key')||'').trim();
 function initAI(){sample=!!getKey();
   if($('#keySt'))$('#keySt').textContent=sample?'Key saved on this phone. Photos and chat are on.':'Not set up yet. Barcodes and hand entry work without it.';
-  $('#aiNote').textContent=sample?'Food estimates come from Google Gemini (free tier). Check portions before saving.':'Photo and chat estimates need a free Gemini key. Add it under My target. Barcodes and hand entry work without it.';}
+  $('#aiNote').textContent=sample?'Food estimates come from Google Gemini Flash-Lite (free tier). Check portions before saving.':'Photo and chat estimates need a free Gemini key. Add it under My target. Barcodes and hand entry work without it.';}
 
-const SCHEMA='Return ONLY JSON: {"items":[{"name":"food","portion":"household amount and grams","qty":1,"cal":0,"p":0,"c":0,"f":0}],"reply":"1-3 short sentences to the user"}. cal/p/c/f are for ONE serving as described by portion; qty is servings eaten. p,c,f in grams.';
-const RULES='You are the food estimator in a calorie tracking app. Use standard USDA / label values. Be realistic about portions and hidden calories (cooking oil, butter, dressing, sauces, sugar in drinks). If a detail would change the total by more than ~50 calories and you cannot tell (cooking method, milk type, portion hidden, sauce), make your best estimate AND ask about it in reply (max 2 questions). Otherwise confirm briefly.';
+const SCHEMA='Return ONLY JSON in this shape: {"analysis":"your brief working: items seen, scale used, gram math","items":[{"name":"food as prepared","portion":"household amount (grams)","grams":0,"kcal_per_100g":0,"qty":1,"cal":0,"p":0,"c":0,"f":0,"confidence":"high|medium|low"}],"reply":"1-3 short sentences to the user"}. Write analysis FIRST. cal/p/c/f are for ONE serving as described by portion and must equal grams x per-100g values / 100; qty is servings eaten (usually 1). p,c,f in grams. Separate items for sauces, dressings, toppings, drinks and visible added fat.';
+const RULES='You are an expert dietitian estimating food for a calorie tracking app. Work methodically: (1) list every food, drink, sauce, topping and visible fat (oil sheen, butter, dressing, cheese, mayo); note the cooking method, since frying or sauteing adds oil. (2) Size portions with references: a dinner plate is 10-11 in (26-28 cm) across, a salad plate 8 in, a bowl holds about 2 cups, a fork is 7 in long, a deck of cards is 3 oz of meat, a fist is 1 cup, a thumb tip is 1 tsp. (3) Convert each to grams, then use USDA FoodData Central values for that food AS PREPARED (cooked rice not dry, fried not raw) to get kcal and macros per 100 g, and multiply. (4) Add hidden calories: about 40 kcal per tsp of absorbed oil for sauteed food, 100+ kcal for fried coatings, butter on vegetables or bread, sugar in drinks. (5) Do not lowball: people underestimate, so when unsure lean toward a typical full US portion and say so. (6) For packaged or restaurant items you can identify, use the label or the chain\'s published values. If a detail would change the total by more than about 50 calories and you cannot tell (cooking method, milk type, hidden portion, sauce), make your best estimate AND ask about it in reply (max 2 questions). Otherwise confirm briefly.';
 
 let review=null;
 function openReview({title,img,items=[],intro,ctx,code}){
@@ -442,11 +442,11 @@ function openReview({title,img,items=[],intro,ctx,code}){
 function addMsg(who,text){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;$('#rChat')?.appendChild(el);el.scrollIntoView({block:'nearest'});return el}
 function applyResult(res){
   if(!res||!review)return;
-  if(Array.isArray(res.items))review.items.splice(0,review.items.length,...res.items.map(i=>({name:String(i.name||''),portion:String(i.portion||''),qty:num(i.qty)||1,cal:num(i.cal),p:num(i.p),c:num(i.c),f:num(i.f)})));
+  if(Array.isArray(res.items))review.items.splice(0,review.items.length,...res.items.map(i=>{let cal=num(i.cal);const g=num(i.grams),k=num(i.kcal_per_100g);if(g>0&&k>0){const calc=g*k/100;if(!cal||Math.abs(calc-cal)/calc>0.15)cal=calc}const mac=num(i.p)*4+num(i.c)*4+num(i.f)*9;if(!cal&&mac)cal=mac;return {name:String(i.name||''),portion:String(i.portion||''),qty:num(i.qty)||1,cal:r0(cal),p:num(i.p),c:num(i.c),f:num(i.f)}}));
   review.redraw();
   if(res.reply){addMsg('ai',String(res.reply));review.hist.push({role:'assistant',content:String(res.reply)})}
 }
-let gemModel=ls.get('plate_model')||'gemini-flash-latest';
+let gemModel=ls.get('plate_model2')||'gemini-flash-lite-latest';
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
 function parseJSON(t){t=String(t||'').replace(/```json|```/g,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw {code:'bad_reply',message:'The AI reply could not be read.'};return JSON.parse(t.slice(a,b+1))}
 async function ask(prompt,opts={}){
@@ -455,13 +455,14 @@ async function ask(prompt,opts={}){
   const ac=new AbortController();if(review)review.abort=ac;
   const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},45000);
   try{
-  const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.3,responseMimeType:'application/json'}});
-  for(const m of [gemModel,'gemini-flash-latest','gemini-2.5-flash']){
+  const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}});
+  for(const m of [...new Set([gemModel,'gemini-flash-lite-latest','gemini-flash-latest'])]){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
     if(r.status===404)continue;
     const j=await r.json().catch(()=>({}));
+    if(r.status===429&&m!=='gemini-flash-latest')continue;
     if(!r.ok)throw {code:r.status===429?'rate_limited':r.status===400||r.status===403?'bad_key':'http_'+r.status,message:j.error?.message||r.statusText};
-    if(m!==gemModel){gemModel=m;ls.set('plate_model',m)}
+    if(m!==gemModel&&m==='gemini-flash-lite-latest'){gemModel=m;ls.set('plate_model2',m)}
     return parseJSON((j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''));
   }
   throw {code:'no_model',message:'No Gemini model answered.'};
@@ -566,7 +567,7 @@ async function scanLoop(){
 }
 $('#shut').onclick=async()=>{
   if(!stream||camBusy)return;camBusy=true;
-  try{const img=await canvasImg(grab(camMode==='label'?1400:1024));const m=camMode;closeCam();handlePhoto(m,img)}finally{camBusy=false}
+  try{const img=await canvasImg(grab(camMode==='label'?1400:1280));const m=camMode;closeCam();handlePhoto(m,img)}finally{camBusy=false}
 };
 $('#camX').onclick=closeCam;
 $('#camUp').onclick=()=>{const m=camMode;closeCam();camMode=m;$('#fUp').value='';$('#fUp').click()};
@@ -584,7 +585,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)clo
 async function handlePhoto(mode,img){
   const code=pendingCode;pendingCode=null;
   const P={
-    plate:['Your plate','Looking at your plate…',`Look at this photo of a meal. Identify each distinct food or drink, estimate the portion (use plate/utensil size for scale) and its calories and macros. ${SCHEMA}\nIn "reply", briefly say what you see and ask about anything uncertain.`,'Items were estimated from a photo of the meal.'],
+    plate:['Your plate','Looking at your plate…',`Look carefully at this photo of a meal. Follow the method step by step. Use the plate, bowl, utensils, hands or packaging in the photo for scale. ${SCHEMA}\nIn "reply", say briefly what you see and the total, and ask about anything uncertain.`,'Items were estimated from a photo of the meal.'],
     label:['Nutrition label','Reading the label…',`This is a Nutrition Facts label. Transcribe the per-serving values exactly (serving size, calories, protein, total carbs, total fat). Name the product if visible, else "Packaged food". ${SCHEMA}\nIn "reply" state the serving size and ask how many servings they had.`,'Values read from a Nutrition Facts label.'],
     pkg:['Packaged food','Reading the package…',`This is the front of a packaged food. Identify the exact product (brand, flavor, size) and give typical Nutrition Facts for ONE labeled serving. ${SCHEMA}\nIn "reply" name the product, say these are typical values to check against the label, then ask how many servings.`,'Packaged product identified from the front of the package.']
   }[mode];
