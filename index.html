@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.1';
+const VER='2.2';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -453,6 +453,8 @@ async function ask(prompt,opts={}){
   const key=getKey();if(!key)throw {code:'no_key',message:'Add your free Gemini key under My target first.'};
   const parts=[{text:prompt}];for(const im of opts.images||[])parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(im)}});
   const ac=new AbortController();if(review)review.abort=ac;
+  const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},45000);
+  try{
   const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.3,responseMimeType:'application/json'}});
   for(const m of [gemModel,'gemini-flash-latest','gemini-2.5-flash']){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
@@ -463,6 +465,7 @@ async function ask(prompt,opts={}){
     return parseJSON((j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''));
   }
   throw {code:'no_model',message:'No Gemini model answered.'};
+  }catch(e){if(ac.timedOut)throw {code:'timeout',message:'Gemini took too long to answer.'};throw e}finally{clearTimeout(to)}
 }
 
 async function chatTurn(text){
@@ -472,7 +475,7 @@ async function chatTurn(text){
   const p=`${RULES}\n${review.ctx?'Context: '+review.ctx+'\n':''}Current items (JSON): ${JSON.stringify(review.items)}\nConversation so far:\n${review.hist.map(h=>h.role+': '+h.content).join('\n')}\nApply the user's latest message: correct, add or remove items and re-estimate. Return the FULL updated list. ${SCHEMA}`;
   try{const res=await ask(p);w.remove();applyResult(res)}catch(e){w.textContent=errText(e)}
 }
-const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
+const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='timeout'?'Gemini took too long (over 45 seconds). Check the connection and try again.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
 
 async function shrink(file,max=1024){
   let bmp;try{bmp=await createImageBitmap(file,{resizeWidth:max,resizeQuality:'medium'})}catch{bmp=await createImageBitmap(file)}
@@ -586,8 +589,8 @@ async function handlePhoto(mode,img){
     pkg:['Packaged food','Reading the package…',`This is the front of a packaged food. Identify the exact product (brand, flavor, size) and give typical Nutrition Facts for ONE labeled serving. ${SCHEMA}\nIn "reply" name the product, say these are typical values to check against the label, then ask how many servings.`,'Packaged product identified from the front of the package.']
   }[mode];
   openReview({title:P[0],img:img.url,code});
-  const w=addMsg('ai wait',P[1]);
-  try{const res=await ask(`${RULES}\n${P[2]}`,{images:[img.blob]});w.remove();review.ctx=P[3];applyResult(res)}catch(err){w.textContent=errText(err)}
+  const w=addMsg('ai wait',P[1]);const slow=setTimeout(()=>{if(w.isConnected)w.textContent=P[1].replace('…','')+'… still working, this can take up to 30 seconds.'},8000);
+  try{const res=await ask(`${RULES}\n${P[2]}`,{images:[img.blob]});clearTimeout(slow);w.remove();review.ctx=P[3];applyResult(res)}catch(err){clearTimeout(slow);w.textContent=errText(err)}
 }
 
 /* plate photo */
