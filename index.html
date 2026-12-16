@@ -275,7 +275,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 #camv video{flex:1;width:100%;min-height:0;object-fit:cover}
 .ctop{position:absolute;top:0;left:0;right:0;padding:calc(12px + env(safe-area-inset-top)) 16px 30px;background:linear-gradient(#000a,#0000);display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .ctop h2{font-size:22px}.ctop p{margin:4px 0 0;font-size:14px;opacity:.9}
-.ctop .x{background:#fff3;color:#fff}
+.ctop .x{background:#fff3;color:#fff}.cbtns{display:flex;gap:8px;flex:none}.ctop .x[aria-pressed=true]{background:var(--mus);color:#1d1714}
 #camBox{position:absolute;left:10%;right:10%;top:38%;height:22%;border:3px solid var(--mus);border-radius:14px;box-shadow:0 0 0 2000px #0006}
 .cbot{padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;background:#000}
 .cbot .lnk{background:none;border:0;color:#fff;min-height:44px;font-size:14px;text-decoration:underline;flex:1}
@@ -285,7 +285,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <div id="camv" class="hide" role="dialog" aria-label="Camera">
   <video id="vid" playsinline muted autoplay></video>
   <div id="camBox" class="hide"></div>
-  <div class="ctop"><div><h2 id="camT">Camera</h2><p id="camH"></p></div><button class="x" id="camX" aria-label="Close camera">×</button></div>
+  <div class="ctop"><div><h2 id="camT">Camera</h2><p id="camH"></p></div><div class="cbtns"><button class="x hide" id="camTorch" aria-label="Flashlight">&#9889;</button><button class="x hide" id="camSw" aria-label="Switch lens">&#8634;</button><button class="x" id="camX" aria-label="Close camera">×</button></div></div>
   <p id="camErr"></p>
   <div class="cbot"><button class="lnk" id="camUp">Upload a photo</button><button id="shut" aria-label="Take photo"></button><button class="lnk" id="camType">Type number</button></div>
 </div>
@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.0';
+const VER='2.1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -484,7 +484,7 @@ async function shrink(file,max=1024){
 }
 /* ---------- live camera ---------- */
 let stream=null,camMode=null,scanT=null,pendingCode=null,camBusy=false;
-const CAMT={plate:['Snap your plate','Fit the whole plate in the frame'],barcode:['Scan barcode','Hold the barcode inside the box. It scans by itself.'],label:['Nutrition Facts label','Fill the frame with the label'],pkg:['Front of package','Show the brand and product name']};
+const CAMT={plate:['Snap your plate','Fit the whole plate in the frame. Tap to focus.'],barcode:['Scan barcode','Hold the phone 6 to 10 inches away with the barcode in the box. Tap the screen to focus.'],label:['Nutrition Facts label','Fill the frame with the label. Tap to focus.'],pkg:['Front of package','Show the brand and product name']};
 async function openCam(mode){
   if(mode!=='barcode'&&!sample){keySheet();return}
   camMode=mode;closeSheet();
@@ -492,15 +492,62 @@ async function openCam(mode){
   $('#camBox').classList.toggle('hide',mode!=='barcode');$('#shut').classList.toggle('hide',mode==='barcode');$('#camType').classList.toggle('hide',mode!=='barcode');
   $('#camv').classList.remove('hide');$('#camErr').textContent='';
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}});
-    const v=$('#vid');v.srcObject=stream;await v.play();
-    try{const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?.();if(cap?.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch{}
+    await startStream();
+    if(!camDev){const cams=await listBack();const best=bestBack(cams),curId=stream.getVideoTracks()[0].getSettings?.().deviceId;
+      if(best&&best.deviceId!==curId){camDev=best.deviceId;stopStream();await startStream()}else if(curId)camDev=curId;
+      if(camDev)ls.set('plate_cam',camDev)}
+    else await listBack();
+    await tune();
     if(mode==='barcode')scanLoop();
   }catch(e){
     $('#camErr').textContent=e?.name==='NotAllowedError'?'Camera permission is blocked. Tap the lock icon by the web address, allow Camera, then try again.':'Could not start the camera ('+(e?.name||e)+'). You can upload a photo instead.';
   }
 }
-function closeCam(){clearTimeout(scanT);scanT=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('#vid').srcObject=null;$('#camv').classList.add('hide')}
+let camDev=ls.get('plate_cam')||null,backCams=[],torchOn=false;
+function stopStream(){stream?.getTracks().forEach(t=>t.stop());stream=null}
+async function startStream(){
+  const v={width:{ideal:1920},height:{ideal:1080}};
+  if(camDev)v.deviceId={exact:camDev};else v.facingMode={ideal:'environment'};
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v})}
+  catch(e){if(!camDev)throw e;camDev=null;ls.set('plate_cam',null);v.deviceId=undefined;v.facingMode={ideal:'environment'};stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v})}
+  const el=$('#vid');el.srcObject=stream;await el.play();
+}
+async function listBack(){
+  try{const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    const back=all.filter(d=>/back|rear|environment/i.test(d.label));backCams=back.length?back:all}catch{backCams=[]}
+  return backCams;
+}
+function bestBack(cams){
+  if(cams.length<2)return cams[0]||null;
+  return cams.find(d=>/camera2 0\b|camera 0\b|\b0, facing back/i.test(d.label))||cams.find(d=>!/ultra|wide|tele|macro|depth/i.test(d.label))||cams[0];
+}
+async function tune(){
+  const tr=stream?.getVideoTracks()[0];if(!tr)return;
+  const cap=tr.getCapabilities?.()||{},adv={};
+  if(cap.focusMode?.includes('continuous'))adv.focusMode='continuous';
+  if(cap.zoom)adv.zoom=Math.min(cap.zoom.max,Math.max(cap.zoom.min,camMode==='barcode'?2:1));
+  if(Object.keys(adv).length){try{await tr.applyConstraints({advanced:[adv]})}catch{}}
+  torchOn=false;$('#camTorch').setAttribute('aria-pressed','false');
+  $('#camTorch').classList.toggle('hide',!cap.torch);
+  $('#camSw').classList.toggle('hide',backCams.length<2);
+}
+$('#vid').onclick=async e=>{
+  const tr=stream?.getVideoTracks()[0];if(!tr)return;const cap=tr.getCapabilities?.()||{};
+  const r=e.currentTarget.getBoundingClientRect(),pt={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};
+  try{
+    if(cap.focusMode?.includes('single-shot')){await tr.applyConstraints({advanced:[{focusMode:'single-shot',pointsOfInterest:[pt]}]});setTimeout(()=>{if(cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})},2000)}
+    else if(cap.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'manual'}]}).then(()=>tr.applyConstraints({advanced:[{focusMode:'continuous',pointsOfInterest:[pt]}]}));
+  }catch{}
+  toast('Focusing…');
+};
+$('#camTorch').onclick=async()=>{const tr=stream?.getVideoTracks()[0];if(!tr)return;torchOn=!torchOn;try{await tr.applyConstraints({advanced:[{torch:torchOn}]})}catch{torchOn=false}$('#camTorch').setAttribute('aria-pressed',String(torchOn))};
+$('#camSw').onclick=async()=>{
+  if(backCams.length<2)return;const i=backCams.findIndex(d=>d.deviceId===camDev);
+  camDev=backCams[(i+1)%backCams.length].deviceId;ls.set('plate_cam',camDev);
+  clearTimeout(scanT);stopStream();try{await startStream();await tune();toast('Lens '+((i+1)%backCams.length+1)+' of '+backCams.length);if(camMode==='barcode')scanLoop()}catch(e){$('#camErr').textContent='That lens would not start. Tap switch again.'}
+};
+function closeCam(){clearTimeout(scanT);scanT=null;stopStream();$('#vid').srcObject=null;$('#camv').classList.add('hide')}
+function grabBand(){const v=$('#vid'),W=v.videoWidth,H=v.videoHeight,cw=Math.round(W*0.9),ch=Math.round(H*0.5),k=Math.min(1,1280/cw),c=document.createElement('canvas');c.width=Math.round(cw*k);c.height=Math.round(ch*k);c.getContext('2d').drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,c.width,c.height);return c}
 function grab(max){const v=$('#vid'),k=Math.min(1,max/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);return c}
 async function canvasImg(c){const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));return {blob,canvas:c,url:c.toDataURL('image/jpeg',.6)}}
 let det=null;try{if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['ean_13','upc_a','ean_8','upc_e']})}catch{}
@@ -509,7 +556,7 @@ async function scanLoop(){
   const v=$('#vid');let code=null;
   if(v.videoWidth){
     if(det){try{const r=await det.detect(v);if(r[0])code=r[0].rawValue}catch{}}
-    if(!code&&window.ZXing){try{code=decodeZX(grab(900))}catch{}}
+    if(!code&&window.ZXing){try{code=decodeZX(grabBand())}catch{}}
   }
   if(code){navigator.vibrate?.(60);closeCam();lookupCode(code);return}
   scanT=setTimeout(scanLoop,det?150:300);
