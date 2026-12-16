@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.3';
+const VER='2.4';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -795,9 +795,29 @@ $('#fBk').onchange=async e=>{
     profile=d.profile;days={};await loadDays();toast('Backup restored');show('today')}catch{toast('That file isn\'t a Plate backup')}
 };
 
+/* ---------- auto update ---------- */
+let updWaiting=false;
+async function checkUpdate(){
+  try{
+    const t=await (await fetch('./?vc='+Date.now(),{cache:'no-store'})).text();
+    const v=(t.match(/const VER='([\d.]+)'/)||[])[1];
+    if(!v||v===VER)return;
+    const last=+(sessionStorage.getItem('plate_upd')||0);if(Date.now()-last<60000)return;
+    updWaiting=true;tryReload();
+  }catch{}
+}
+function tryReload(){
+  if(!updWaiting)return;
+  if(stream||!$('#scrim').classList.contains('hide')||view==='setup'){setTimeout(tryReload,5000);return}
+  try{sessionStorage.setItem('plate_upd',String(Date.now()))}catch{}
+  toast('Updating Plate…');setTimeout(()=>location.reload(),600);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+
 /* ---------- boot ---------- */
 (async()=>{
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+  setTimeout(checkUpdate,1500);
   profile=await loadProfile();await loadDays();
   initAI();
   if(!ls.ok){const n=document.createElement('p');n.className='muted';n.style.cssText='font-size:13px;text-align:center;margin:10px 16px';n.textContent='This browser is blocking storage, so nothing will be saved. Turn off private/incognito mode.';$('#today .wrap:last-child')?.appendChild(n)}
