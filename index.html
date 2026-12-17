@@ -264,7 +264,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.0';
+const VER='3.1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -358,7 +358,10 @@ function editItem(id){
 
 /* ---------- sheets ---------- */
 function openSheet(html){$('#sheet').innerHTML=html;$('#scrim').classList.remove('hide');$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
-function closeSheet(){$('#scrim').classList.add('hide');$('#sheet').innerHTML='';if(review)review.abort?.abort();review=null}
+function closeSheet(){holding=false;$('#scrim').classList.add('hide');$('#sheet').innerHTML='';if(review)review.abort?.abort();review=null}
+let holding=false;
+function hideSheet(){holding=true;$('#scrim').classList.add('hide')}
+function showSheet(){holding=false;$('#scrim').classList.remove('hide')}
 $('#scrim').onclick=e=>{if(e.target.id==='scrim')closeSheet()};
 let toastT;function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:20;font-size:14px;max-width:90%';document.body.appendChild(t)}t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',2600)}
 
@@ -389,7 +392,7 @@ function openReview({title,img,items=[],intro,ctx,code}){
   openSheet(`<div class="shead"><h2>${esc(title)}</h2><button class="x" data-close aria-label="Close">×</button></div>
   ${img?`<img class="thumb" src="${img}" alt="Your photo">`:''}
   <div id="rItems"></div>
-  <button class="btn ghost" id="rAdd" style="width:100%;margin-top:4px">+ Add item by hand</button>
+  <div style="display:flex;gap:8px;margin-top:4px"><button class="btn ghost" id="rScan" style="flex:1">+ Scan another</button><button class="btn ghost" id="rAdd" style="flex:1">+ Add by hand</button></div>
   <div class="tot"><span>Total</span><span id="rTot"></span></div>
   <div class="chat" id="rChat"></div>
   <div class="ask"><input id="rMsg" placeholder="${sample?'Correct or add anything…':'Add a free AI key under My target to chat'}" ${sample?'':'disabled'} enterkeyhint="send"><button class="btn" id="rSend" ${sample?'':'disabled'}>Send</button></div>
@@ -400,6 +403,7 @@ function openReview({title,img,items=[],intro,ctx,code}){
   review.redraw();
   if(intro)addMsg('ai',intro);
   $('#rAdd').onclick=()=>{review.items.push({name:'',portion:'',qty:1,cal:0,p:0,c:0,f:0});review.redraw()};
+  $('#rScan').onclick=()=>openCam('barcode');
   const send=()=>{const v=$('#rMsg').value.trim();if(v){$('#rMsg').value='';chatTurn(v)}};
   $('#rSend').onclick=send;$('#rMsg').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send()}};
   $('#rLog').onclick=()=>{
@@ -407,14 +411,17 @@ function openReview({title,img,items=[],intro,ctx,code}){
     if(!good.length){toast('Nothing to add');return}
     const d=day(cur),m=$('#rMeal').value;
     good.forEach(i=>d.items.push({id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:i.name.trim(),portion:i.portion||'',qty:num(i.qty)||1,cal:r0(num(i.cal)),p:r0(num(i.p)),c:r0(num(i.c)),f:r0(num(i.f)),meal:m,src:i.src||'ai',t:Date.now()}));
-    if(review.code&&good.length===1)codeSet(review.code,good[0]);
+    good.forEach(i=>{if(i.code)codeSet(i.code,i)});
     saveDay(cur);closeSheet();renderToday();toast(`Added ${fmt(tot(good).cal)} cal to ${m}`);
   };
 }
 function addMsg(who,text){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;$('#rChat')?.appendChild(el);el.scrollIntoView({block:'nearest'});if(/wait/.test(who)&&/…$/.test(text))setTimeout(()=>{if(el.isConnected&&el.textContent===text)el.textContent=text.replace(/…$/,'')+'… Google is slow right now, trying other models (up to a minute).'},10000);return el}
-function applyResult(res){
+function applyResult(res,add){
   if(!res||!review)return;
-  if(Array.isArray(res.items))review.items.splice(0,review.items.length,...res.items.map(i=>{let cal=num(i.cal);const g=num(i.grams),k=num(i.kcal_per_100g);if(g>0&&k>0){const calc=g*k/100;if(!cal||Math.abs(calc-cal)/calc>0.15)cal=calc}const mac=num(i.p)*4+num(i.c)*4+num(i.f)*9;if(!cal&&mac)cal=mac;return {name:String(i.name||''),portion:String(i.portion||''),qty:num(i.qty)||1,cal:r0(cal),p:num(i.p),c:num(i.c),f:num(i.f)}}));
+  const codes={};review.items.forEach(i=>{if(i.code&&i.name)codes[i.name.trim().toLowerCase()]=i.code});
+  if(Array.isArray(res.items)){const neu=res.items.map(i=>{let cal=num(i.cal);const g=num(i.grams),k=num(i.kcal_per_100g);if(g>0&&k>0){const calc=g*k/100;if(!cal||Math.abs(calc-cal)/calc>0.15)cal=calc}const mac=num(i.p)*4+num(i.c)*4+num(i.f)*9;if(!cal&&mac)cal=mac;return {name:String(i.name||''),portion:String(i.portion||''),qty:num(i.qty)||1,cal:r0(cal),p:num(i.p),c:num(i.c),f:num(i.f)}});
+    neu.forEach(n=>{const c=codes[n.name.trim().toLowerCase()];if(c)n.code=c});
+    if(add){if(add.code&&neu.length===1)neu[0].code=add.code;review.items.push(...neu)}else{if(review.items.length===1&&review.items[0].code&&neu.length===1&&!neu[0].code)neu[0].code=review.items[0].code;review.items.splice(0,review.items.length,...neu)}}
   review.redraw();
   if(res.reply){addMsg('ai',String(res.reply));review.hist.push({role:'assistant',content:String(res.reply)})}
 }
@@ -547,7 +554,7 @@ let stream=null,camMode=null,scanT=null,pendingCode=null,camBusy=false;
 const CAMT={plate:['Snap your plate','Fit the whole plate in the frame. Tap to focus.'],barcode:['Scan barcode','Hold the phone 6 to 10 inches away with the barcode in the box. Tap the screen to focus.'],label:['Nutrition Facts label','Fill the frame with the label. Tap to focus.'],pkg:['Front of package','Show the brand and product name']};
 async function openCam(mode){
   if(mode!=='barcode'&&!sample){keySheet();return}
-  camMode=mode;closeSheet();
+  camMode=mode;if(review)hideSheet();else closeSheet();
   $('#camT').textContent=CAMT[mode][0];$('#camH').textContent=CAMT[mode][1];
   $('#camBox').classList.toggle('hide',mode!=='barcode');$('#shut').classList.toggle('hide',mode==='barcode');$('#camType').classList.toggle('hide',mode!=='barcode');
   $('#camv').classList.remove('hide');$('#camErr').textContent='';
@@ -625,15 +632,16 @@ $('#shut').onclick=async()=>{
   if(!stream||camBusy)return;camBusy=true;
   try{const img=await canvasImg(grab(camMode==='label'?1400:1280));const m=camMode;closeCam();handlePhoto(m,img)}finally{camBusy=false}
 };
-$('#camX').onclick=closeCam;
+$('#camX').onclick=()=>{closeCam();if(holding)showSheet()};
+$('#fUp').addEventListener('cancel',()=>{if(holding)showSheet()});
 $('#camUp').onclick=()=>{const m=camMode;closeCam();camMode=m;$('#fUp').value='';$('#fUp').click()};
-$('#camType').onclick=()=>{closeCam();typeCode()};
+$('#camType').onclick=()=>{closeCam();if(holding){showSheet();typeInline()}else typeCode()};
 $('#fUp').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   let img;try{img=await shrink(f,camMode==='label'?1400:camMode==='barcode'?1600:1024)}catch{toast('Could not read that photo');return}
   if(camMode==='barcode'){let code=null;if(det){try{const r=await det.detect(img.canvas);if(r[0])code=r[0].rawValue}catch{}}
     if(!code&&window.ZXing){try{code=decodeZX(img.canvas)}catch{}}
-    if(code)lookupCode(code);else{toast('Could not read a barcode in that photo');typeCode()}return}
+    if(code)lookupCode(code);else{toast('Could not read a barcode in that photo');if(holding){showSheet();typeInline()}else typeCode()}return}
   handlePhoto(camMode,img);
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)closeCam()});
@@ -645,9 +653,10 @@ async function handlePhoto(mode,img){
     label:['Nutrition label','Reading the label…',`This is a Nutrition Facts label. Transcribe the per-serving values exactly (serving size, calories, protein, total carbs, total fat). Name the product if visible, else "Packaged food". ${SCHEMA}\nIn "reply" state the serving size and ask how many servings they had.`,'Values read from a Nutrition Facts label.'],
     pkg:['Packaged food','Reading the package…',`This is the front of a packaged food. Identify the exact product (brand, flavor, size) and give typical Nutrition Facts for ONE labeled serving. ${SCHEMA}\nIn "reply" name the product, say these are typical values to check against the label, then ask how many servings.`,'Packaged product identified from the front of the package.']
   }[mode];
-  openReview({title:P[0],img:img.url,code});
+  const add=!!review;
+  if(add){showSheet()}else openReview({title:P[0],img:img.url,code});
   const w=addMsg('ai wait',P[1]);const slow=setTimeout(()=>{if(w.isConnected)w.textContent=P[1].replace('…','')+'… still working. Google is slow right now, trying other models (up to a minute).'},8000);
-  try{const res=await ask(`${RULES}\n${P[2]}`,{images:[img.blob]});clearTimeout(slow);w.remove();review.ctx=P[3];applyResult(res)}catch(err){clearTimeout(slow);w.textContent=errText(err)}
+  try{const res=await ask(`${RULES}\n${P[2]}`,{images:[img.blob]});clearTimeout(slow);w.remove();if(!review)return;if(!add||!review.ctx)review.ctx=P[3];applyResult(res,add?{code}:(code?{code,first:true}:null))}catch(err){clearTimeout(slow);w.textContent=errText(err)}
 }
 
 /* plate photo */
@@ -683,6 +692,11 @@ function typeCode(){
   <div style="display:flex;gap:8px"><input id="bNum" inputmode="numeric" placeholder="e.g. 0 12345 67890 5"><button class="btn pri" id="bGo">Look up</button></div><p class="err" id="bErr"></p>`);
   $('#bGo').onclick=()=>{const v=$('#bNum').value.replace(/\D/g,'');if(v.length<6){$('#bErr').textContent='That number looks too short.';return}lookupCode(v)};
 }
+function typeInline(){
+  const el=document.createElement('div');el.className='opts';el.innerHTML='<input inputmode="numeric" placeholder="Barcode numbers" style="flex:1;min-width:0"><button class="btn pri">Look up</button>';
+  const [inp,b]=el.children;b.onclick=()=>{const v=inp.value.replace(/\D/g,'');if(v.length<6){toast('That number looks too short');return}el.remove();lookupCode(v)};
+  $('#rChat').appendChild(el);el.scrollIntoView({block:'nearest'});inp.focus();
+}
 function decodeZX(canvas){
   const {data,width,height}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
   const lum=new Uint8ClampedArray(width*height);
@@ -701,13 +715,13 @@ function addActions(btns){
 function noMatch(code,msg){
   addMsg('ai',msg+(sample?' Snap the Nutrition Facts label and it\'ll be read for you. This barcode is remembered after you log it.':' Type the label numbers into the item above. This barcode is remembered after you log it.'));
   if(sample)addActions([['Snap Nutrition Facts label',()=>{pendingCode=code;openCam('label')},true],['Snap front of package',()=>{pendingCode=code;openCam('pkg')}]]);
-  else{review.items.push({name:'',portion:'1 serving',qty:1,cal:0,p:0,c:0,f:0});review.redraw()}
+  else{review.items.push({name:'',portion:'1 serving',qty:1,cal:0,p:0,c:0,f:0,code});review.redraw()}
 }
 const offNum=(n,k)=>{const s=n[k+'_serving'],h=n[k+'_100g'];return s!=null?{v:num(s),per:'s'}:h!=null?{v:num(h),per:'h'}:null};
 async function lookupCode(code){
-  openReview({title:'Barcode '+code,code});
+  if(review){showSheet();const h=$('#sheet .shead h2');if(h)h.textContent='Scanned items'}else openReview({title:'Barcode '+code,code});
   const known=codeGet(code);
-  if(known){review.items.push({...known,qty:1});review.redraw();addMsg('ai','Found '+known.name+' from before. How many servings?');return}
+  if(known){review.items.push({...known,qty:1,code});review.redraw();addMsg('ai','Found '+known.name+' from before. How many servings?');return}
   const w=addMsg('ai wait','Looking up '+code+'…');
   try{
     const ac=new AbortController(),t=setTimeout(()=>ac.abort(),12000);
@@ -719,7 +733,7 @@ async function lookupCode(code){
     if(j.status!==1||!pr||!kc){noMatch(code,'Barcode '+code+(pr?.product_name?' ('+pr.product_name+') has no calorie info':' isn\'t in the free food database yet')+'.');return}
     const per=kc.per,g=k=>{const x=offNum(n,k);return x&&x.per===per?x.v:0};
     const name=[pr.brands?.split(',')[0]?.trim(),pr.product_name].filter(Boolean).join(' ')||'Packaged food';
-    review.items.push({name,portion:per==='s'?(pr.serving_size||'1 serving'):'100 g',qty:1,cal:r0(kc.v),p:r0(g('proteins')),c:r0(g('carbohydrates')),f:r0(g('fat'))});review.redraw();
+    review.items.push({name,portion:per==='s'?(pr.serving_size||'1 serving'):'100 g',qty:1,cal:r0(kc.v),p:r0(g('proteins')),c:r0(g('carbohydrates')),f:r0(g('fat')),code});review.redraw();
     addMsg('ai',`${name}: ${fmt(kc.v)} cal per ${per==='s'?(pr.serving_size||'serving'):'100 g'}. Change Servings to how much you had${per==='h'?' (1 = 100 g)':''}.`);
   }catch(e){w.remove();noMatch(code,'The food database didn\'t answer'+(e?.name==='AbortError'?' in time':'')+'.')}
 }
