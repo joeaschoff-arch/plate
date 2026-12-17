@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.4';
+const VER='2.5';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -456,16 +456,24 @@ async function ask(prompt,opts={}){
   const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},45000);
   try{
   const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}});
-  for(const m of [...new Set([gemModel,'gemini-flash-lite-latest','gemini-flash-latest'])]){
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
-    if(r.status===404)continue;
-    const j=await r.json().catch(()=>({}));
-    if(r.status===429&&m!=='gemini-flash-latest')continue;
-    if(!r.ok)throw {code:r.status===429?'rate_limited':r.status===400||r.status===403?'bad_key':'http_'+r.status,message:j.error?.message||r.statusText};
-    if(m!==gemModel&&m==='gemini-flash-lite-latest'){gemModel=m;ls.set('plate_model2',m)}
-    return parseJSON((j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''));
+  const models=[...new Set([gemModel,'gemini-flash-lite-latest','gemini-flash-latest'])];let last=null;
+  for(let pass=0;pass<3;pass++){
+    for(const m of models){
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
+      if(r.status===404)continue;
+      const j=await r.json().catch(()=>({}));
+      if(r.ok){
+        if(m!==gemModel&&m==='gemini-flash-lite-latest'){gemModel=m;ls.set('plate_model2',m)}
+        return parseJSON((j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''));
+      }
+      if(r.status===400||r.status===401||r.status===403)throw {code:'bad_key',message:j.error?.message||r.statusText};
+      last={status:r.status,message:j.error?.message||r.statusText};
+    }
+    if(pass<2)await new Promise(res=>setTimeout(res,2500*(pass+1)));
   }
-  throw {code:'no_model',message:'No Gemini model answered.'};
+  if(last?.status===429)throw {code:'rate_limited',message:last.message};
+  if(last?.status>=500)throw {code:'busy',message:last.message};
+  throw {code:'no_model',message:last?.message||'No Gemini model answered.'};
   }catch(e){if(ac.timedOut)throw {code:'timeout',message:'Gemini took too long to answer.'};throw e}finally{clearTimeout(to)}
 }
 
@@ -476,7 +484,7 @@ async function chatTurn(text){
   const p=`${RULES}\n${review.ctx?'Context: '+review.ctx+'\n':''}Current items (JSON): ${JSON.stringify(review.items)}\nConversation so far:\n${review.hist.map(h=>h.role+': '+h.content).join('\n')}\nApply the user's latest message: correct, add or remove items and re-estimate. Return the FULL updated list. ${SCHEMA}`;
   try{const res=await ask(p);w.remove();applyResult(res)}catch(e){w.textContent=errText(e)}
 }
-const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='timeout'?'Gemini took too long (over 45 seconds). Check the connection and try again.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
+const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='busy'?'Google\'s AI is overloaded right now (it tried 3 times on 2 models). Try again in a minute.':e?.code==='timeout'?'Gemini took too long (over 45 seconds). Check the connection and try again.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
 
 async function shrink(file,max=1024){
   let bmp;try{bmp=await createImageBitmap(file,{resizeWidth:max,resizeQuality:'medium'})}catch{bmp=await createImageBitmap(file)}
