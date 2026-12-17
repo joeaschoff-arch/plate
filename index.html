@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.5';
+const VER='2.6';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -439,7 +439,7 @@ function openReview({title,img,items=[],intro,ctx,code}){
     saveDay(cur);closeSheet();renderToday();toast(`Added ${fmt(tot(good).cal)} cal to ${m}`);
   };
 }
-function addMsg(who,text){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;$('#rChat')?.appendChild(el);el.scrollIntoView({block:'nearest'});return el}
+function addMsg(who,text){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;$('#rChat')?.appendChild(el);el.scrollIntoView({block:'nearest'});if(/wait/.test(who)&&/…$/.test(text))setTimeout(()=>{if(el.isConnected&&el.textContent===text)el.textContent=text.replace(/…$/,'')+'… Google is slow right now, trying other models (up to a minute).'},10000);return el}
 function applyResult(res){
   if(!res||!review)return;
   if(Array.isArray(res.items))review.items.splice(0,review.items.length,...res.items.map(i=>{let cal=num(i.cal);const g=num(i.grams),k=num(i.kcal_per_100g);if(g>0&&k>0){const calc=g*k/100;if(!cal||Math.abs(calc-cal)/calc>0.15)cal=calc}const mac=num(i.p)*4+num(i.c)*4+num(i.f)*9;if(!cal&&mac)cal=mac;return {name:String(i.name||''),portion:String(i.portion||''),qty:num(i.qty)||1,cal:r0(cal),p:num(i.p),c:num(i.c),f:num(i.f)}}));
@@ -449,32 +449,68 @@ function applyResult(res){
 let gemModel=ls.get('plate_model2')||'gemini-flash-lite-latest';
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
 function parseJSON(t){t=String(t||'').replace(/```json|```/g,'');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw {code:'bad_reply',message:'The AI reply could not be read.'};return JSON.parse(t.slice(a,b+1))}
+let modelList=null;
+async function getModels(key){
+  if(modelList)return modelList;
+  const base=['gemini-flash-lite-latest','gemini-flash-latest'];
+  const cached=ls.get('plate_models');
+  if(cached&&cached.d===today()){modelList=cached.m;return modelList}
+  let found=[];
+  try{
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key},signal:ac.signal});clearTimeout(t);
+    if(r.ok){const j=await r.json();
+      found=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name||'').replace('models/',''))
+        .filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|thinking|exp|8b|latest/.test(n));
+      const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+      found.sort((x,y)=>(/lite/.test(y)-/lite/.test(x))||(ver(y)-ver(x))||(/preview/.test(x)-/preview/.test(y)));
+    }
+  }catch{}
+  modelList=[...new Set([...base,...found])].slice(0,6);
+  ls.set('plate_models',{d:today(),m:modelList});
+  return modelList;
+}
 async function ask(prompt,opts={}){
   const key=getKey();if(!key)throw {code:'no_key',message:'Add your free Gemini key under My target first.'};
   const parts=[{text:prompt}];for(const im of opts.images||[])parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(im)}});
-  const ac=new AbortController();if(review)review.abort=ac;
-  const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},45000);
-  try{
+  const outer=new AbortController();if(review)review.abort=outer;
+  const t0=Date.now(),LIMIT=75000;
   const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}});
-  const models=[...new Set([gemModel,'gemini-flash-lite-latest','gemini-flash-latest'])];let last=null;
-  for(let pass=0;pass<3;pass++){
+  const models=[...new Set([gemModel,...await getModels(key)])];let last=null;
+  for(let pass=0;pass<2;pass++){
     for(const m of models){
-      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
+      if(outer.signal.aborted)throw {code:'cancelled',message:'Cancelled.'};
+      const left=LIMIT-(Date.now()-t0);if(left<3000)break;
+      const ac=new AbortController(),stop=()=>ac.abort();outer.signal.addEventListener('abort',stop);
+      const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},Math.min(15000,left));
+      let r,j;
+      try{
+        r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
+        j=await r.json().catch(()=>({}));
+      }catch(e){
+        clearTimeout(to);outer.signal.removeEventListener('abort',stop);
+        if(ac.timedOut){last={status:504,message:'slow'};continue}
+        if(outer.signal.aborted)throw {code:'cancelled',message:'Cancelled.'};
+        throw e;
+      }
+      clearTimeout(to);outer.signal.removeEventListener('abort',stop);
       if(r.status===404)continue;
-      const j=await r.json().catch(()=>({}));
       if(r.ok){
-        if(m!==gemModel&&m==='gemini-flash-lite-latest'){gemModel=m;ls.set('plate_model2',m)}
-        return parseJSON((j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''));
+        const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+        if(!txt){last={status:502,message:'empty reply'};continue}
+        if(m!==gemModel){gemModel=m;ls.set('plate_model2',m)}
+        return parseJSON(txt);
       }
       if(r.status===400||r.status===401||r.status===403)throw {code:'bad_key',message:j.error?.message||r.statusText};
       last={status:r.status,message:j.error?.message||r.statusText};
     }
-    if(pass<2)await new Promise(res=>setTimeout(res,2500*(pass+1)));
+    if(Date.now()-t0>LIMIT-5000)break;
+    if(pass<1)await new Promise(res=>setTimeout(res,3000));
   }
   if(last?.status===429)throw {code:'rate_limited',message:last.message};
+  if(last?.status===504)throw {code:'timeout',message:'Gemini was too slow to answer.'};
   if(last?.status>=500)throw {code:'busy',message:last.message};
   throw {code:'no_model',message:last?.message||'No Gemini model answered.'};
-  }catch(e){if(ac.timedOut)throw {code:'timeout',message:'Gemini took too long to answer.'};throw e}finally{clearTimeout(to)}
 }
 
 async function chatTurn(text){
@@ -484,7 +520,7 @@ async function chatTurn(text){
   const p=`${RULES}\n${review.ctx?'Context: '+review.ctx+'\n':''}Current items (JSON): ${JSON.stringify(review.items)}\nConversation so far:\n${review.hist.map(h=>h.role+': '+h.content).join('\n')}\nApply the user's latest message: correct, add or remove items and re-estimate. Return the FULL updated list. ${SCHEMA}`;
   try{const res=await ask(p);w.remove();applyResult(res)}catch(e){w.textContent=errText(e)}
 }
-const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='busy'?'Google\'s AI is overloaded right now (it tried 3 times on 2 models). Try again in a minute.':e?.code==='timeout'?'Gemini took too long (over 45 seconds). Check the connection and try again.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
+const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='busy'?'Google\'s free AI is overloaded right now (it tried several models). Try again in a few minutes.':e?.code==='timeout'?'Google\'s free AI is answering too slowly right now (it tried several models). Try again in a few minutes.':e?.code==='cancelled'?'Cancelled.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
 
 async function shrink(file,max=1024){
   let bmp;try{bmp=await createImageBitmap(file,{resizeWidth:max,resizeQuality:'medium'})}catch{bmp=await createImageBitmap(file)}
@@ -598,7 +634,7 @@ async function handlePhoto(mode,img){
     pkg:['Packaged food','Reading the package…',`This is the front of a packaged food. Identify the exact product (brand, flavor, size) and give typical Nutrition Facts for ONE labeled serving. ${SCHEMA}\nIn "reply" name the product, say these are typical values to check against the label, then ask how many servings.`,'Packaged product identified from the front of the package.']
   }[mode];
   openReview({title:P[0],img:img.url,code});
-  const w=addMsg('ai wait',P[1]);const slow=setTimeout(()=>{if(w.isConnected)w.textContent=P[1].replace('…','')+'… still working, this can take up to 30 seconds.'},8000);
+  const w=addMsg('ai wait',P[1]);const slow=setTimeout(()=>{if(w.isConnected)w.textContent=P[1].replace('…','')+'… still working. Google is slow right now, trying other models (up to a minute).'},8000);
   try{const res=await ask(`${RULES}\n${P[2]}`,{images:[img.blob]});clearTimeout(slow);w.remove();review.ctx=P[3];applyResult(res)}catch(err){clearTimeout(slow);w.textContent=errText(err)}
 }
 
