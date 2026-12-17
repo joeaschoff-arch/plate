@@ -188,7 +188,7 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
   <div class="wrap">
     <div class="card" id="meCalc"></div>
     <button class="btn pri" id="editP" style="width:100%">Edit profile and goal</button>
-    <div class="card"><h3 style="font-size:18px">Photo estimates</h3><p class="muted" id="keySt" style="margin:6px 0 10px;font-size:14px"></p><button class="btn" id="setKey" style="width:100%">Set up free Gemini key</button></div>
+    <div class="card"><h3 style="font-size:18px">Photo estimates</h3><p class="muted" id="keySt" style="margin:6px 0 10px;font-size:14px"></p><button class="btn" id="setKey" style="width:100%">Set up free AI keys</button></div>
     <div class="card"><h3 style="font-size:18px">Backup</h3><p class="muted" style="margin:6px 0 10px;font-size:14px">Your log is saved on this phone. Save a backup file now and then, or to move to a new phone.</p><div style="display:flex;gap:10px"><button class="btn" id="bkOut" style="flex:1">Save backup</button><button class="btn ghost" id="bkIn" style="flex:1">Restore</button></div></div>
     <p class="muted" style="font-size:13px;margin-top:14px">Estimates use the Mifflin-St Jeor formula, the most accurate standard equation for most adults, then adjust to your real results once you have a few weeks of logs and weigh-ins. Targets never drop below 1,200 (women) or 1,500 (men) calories, or more than 25% under maintenance. This is a tracking tool, not medical advice.</p>
   </div>
@@ -295,7 +295,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='2.6';
+const VER='2.7';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -404,9 +404,10 @@ function renderRItems(box,items,withDel=true,onChange){
 /* ---------- AI ---------- */
 let sample=false,limits={images:true,webSearch:false};
 const getKey=()=>(ls.get('plate_key')||'').trim();
-function initAI(){sample=!!getKey();
-  if($('#keySt'))$('#keySt').textContent=sample?'Key saved on this phone. Photos and chat are on.':'Not set up yet. Barcodes and hand entry work without it.';
-  $('#aiNote').textContent=sample?'Food estimates come from Google Gemini Flash-Lite (free tier). Check portions before saving.':'Photo and chat estimates need a free Gemini key. Add it under My target. Barcodes and hand entry work without it.';}
+const getMKey=()=>(ls.get('plate_mkey')||'').trim();
+function initAI(){const g=!!getKey(),m=!!getMKey();sample=g||m;
+  if($('#keySt'))$('#keySt').textContent=g&&m?'Gemini and Mistral keys saved. If one is busy, the other takes over.':g?'Gemini key saved. Add a free Mistral key as a backup for when Google is busy.':m?'Mistral key saved. Photos and chat are on.':'Not set up yet. Barcodes and hand entry work without it.';
+  $('#aiNote').textContent=g&&m?'Food estimates come from free AI (Gemini, with Mistral as backup). Check portions before saving.':g?'Food estimates come from Google Gemini (free tier). Check portions before saving.':m?'Food estimates come from Mistral (free tier). Check portions before saving.':'Photo and chat estimates need a free Gemini or Mistral key. Add one under My target. Barcodes and hand entry work without it.';}
 
 const SCHEMA='Return ONLY JSON in this shape: {"analysis":"your brief working: items seen, scale used, gram math","items":[{"name":"food as prepared","portion":"household amount (grams)","grams":0,"kcal_per_100g":0,"qty":1,"cal":0,"p":0,"c":0,"f":0,"confidence":"high|medium|low"}],"reply":"1-3 short sentences to the user"}. Write analysis FIRST. cal/p/c/f are for ONE serving as described by portion and must equal grams x per-100g values / 100; qty is servings eaten (usually 1). p,c,f in grams. Separate items for sauces, dressings, toppings, drinks and visible added fat.';
 const RULES='You are an expert dietitian estimating food for a calorie tracking app. Work methodically: (1) list every food, drink, sauce, topping and visible fat (oil sheen, butter, dressing, cheese, mayo); note the cooking method, since frying or sauteing adds oil. (2) Size portions with references: a dinner plate is 10-11 in (26-28 cm) across, a salad plate 8 in, a bowl holds about 2 cups, a fork is 7 in long, a deck of cards is 3 oz of meat, a fist is 1 cup, a thumb tip is 1 tsp. (3) Convert each to grams, then use USDA FoodData Central values for that food AS PREPARED (cooked rice not dry, fried not raw) to get kcal and macros per 100 g, and multiply. (4) Add hidden calories: about 40 kcal per tsp of absorbed oil for sauteed food, 100+ kcal for fried coatings, butter on vegetables or bread, sugar in drinks. (5) Do not lowball: people underestimate, so when unsure lean toward a typical full US portion and say so. (6) For packaged or restaurant items you can identify, use the label or the chain\'s published values. If a detail would change the total by more than about 50 calories and you cannot tell (cooking method, milk type, hidden portion, sauce), make your best estimate AND ask about it in reply (max 2 questions). Otherwise confirm briefly.';
@@ -420,7 +421,7 @@ function openReview({title,img,items=[],intro,ctx,code}){
   <button class="btn ghost" id="rAdd" style="width:100%;margin-top:4px">+ Add item by hand</button>
   <div class="tot"><span>Total</span><span id="rTot"></span></div>
   <div class="chat" id="rChat"></div>
-  <div class="ask"><input id="rMsg" placeholder="${sample?'Correct or add anything…':'Add a Gemini key to chat'}" ${sample?'':'disabled'} enterkeyhint="send"><button class="btn" id="rSend" ${sample?'':'disabled'}>Send</button></div>
+  <div class="ask"><input id="rMsg" placeholder="${sample?'Correct or add anything…':'Add a free AI key under My target to chat'}" ${sample?'':'disabled'} enterkeyhint="send"><button class="btn" id="rSend" ${sample?'':'disabled'}>Send</button></div>
   <label for="rMeal">Log to</label><select id="rMeal">${MEALS.map(m=>`<option ${m===review.meal?'selected':''}>${m}</option>`).join('')}</select>
   <button class="btn pri" id="rLog" style="width:100%;margin-top:12px">Add to log</button>`);
   const upd=()=>{const t=tot(review.items);$('#rTot').textContent=`${fmt(t.cal)} cal · P ${r0(t.p)} C ${r0(t.c)} F ${r0(t.f)}`};
@@ -470,47 +471,67 @@ async function getModels(key){
   ls.set('plate_models',{d:today(),m:modelList});
   return modelList;
 }
-async function ask(prompt,opts={}){
-  const key=getKey();if(!key)throw {code:'no_key',message:'Add your free Gemini key under My target first.'};
-  const parts=[{text:prompt}];for(const im of opts.images||[])parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(im)}});
-  const outer=new AbortController();if(review)review.abort=outer;
-  const t0=Date.now(),LIMIT=75000;
+const MISTRAL=['mistral-small-latest','mistral-medium-latest'];
+async function callGemini(m,key,parts,signal){
   const body=JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}});
-  const models=[...new Set([gemModel,...await getModels(key)])];let last=null;
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
+  const j=await r.json().catch(()=>({}));
+  return {status:r.status,ok:r.ok,text:(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join(''),message:j.error?.message||r.statusText};
+}
+async function callMistral(m,key,prompt,imgs,signal){
+  const content=[{type:'text',text:prompt},...imgs.map(d=>({type:'image_url',image_url:'data:image/jpeg;base64,'+d}))];
+  const r=await fetch('https://api.mistral.ai/v1/chat/completions',{method:'POST',signal,headers:{'content-type':'application/json','authorization':'Bearer '+key},body:JSON.stringify({model:m,messages:[{role:'user',content}],temperature:0.2,response_format:{type:'json_object'}})});
+  const j=await r.json().catch(()=>({}));
+  const c=j.choices?.[0]?.message?.content;
+  return {status:r.status,ok:r.ok,text:Array.isArray(c)?c.map(x=>x.text||'').join(''):String(c||''),message:j.message||j.detail||j.error?.message||r.statusText};
+}
+let aiUsed='';
+async function ask(prompt,opts={}){
+  const gk=getKey(),mk=getMKey();if(!gk&&!mk)throw {code:'no_key',message:'Add a free Gemini or Mistral key under My target first.'};
+  const imgs=[];for(const im of opts.images||[])imgs.push(await b64(im));
+  const gparts=[{text:prompt},...imgs.map(d=>({inline_data:{mime_type:'image/jpeg',data:d}}))];
+  const outer=new AbortController();if(review)review.abort=outer;
+  const t0=Date.now(),LIMIT=90000;
+  const G=gk&&opts.only!=='m'?[...new Set([gemModel,...await getModels(gk)])].map(m=>['g',m]):[];
+  const M=mk&&opts.only!=='g'?MISTRAL.map(m=>['m',m]):[];
+  const order=[];for(let i=0;i<Math.max(G.length,M.length);i++){if(G[i])order.push(G[i]);if(M[i])order.push(M[i])}
+  if(!order.length)throw {code:'no_key',message:'No key for that AI.'};
+  const dead={},errs={};let last=null;
   for(let pass=0;pass<2;pass++){
-    for(const m of models){
+    for(const [prov,m] of order){
+      if(dead[prov])continue;
       if(outer.signal.aborted)throw {code:'cancelled',message:'Cancelled.'};
       const left=LIMIT-(Date.now()-t0);if(left<3000)break;
       const ac=new AbortController(),stop=()=>ac.abort();outer.signal.addEventListener('abort',stop);
-      const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},Math.min(15000,left));
-      let r,j;
-      try{
-        r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-goog-api-key':key},body});
-        j=await r.json().catch(()=>({}));
-      }catch(e){
+      const to=setTimeout(()=>{ac.timedOut=true;ac.abort()},Math.min(prov==='m'?20000:15000,left));
+      let res;
+      try{res=prov==='g'?await callGemini(m,gk,gparts,ac.signal):await callMistral(m,mk,prompt,imgs,ac.signal)}
+      catch(e){
         clearTimeout(to);outer.signal.removeEventListener('abort',stop);
-        if(ac.timedOut){last={status:504,message:'slow'};continue}
+        if(ac.timedOut){last={status:504,prov};continue}
         if(outer.signal.aborted)throw {code:'cancelled',message:'Cancelled.'};
-        throw e;
+        last={status:0,prov,message:String(e)};continue;
       }
       clearTimeout(to);outer.signal.removeEventListener('abort',stop);
-      if(r.status===404)continue;
-      if(r.ok){
-        const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-        if(!txt){last={status:502,message:'empty reply'};continue}
-        if(m!==gemModel){gemModel=m;ls.set('plate_model2',m)}
-        return parseJSON(txt);
+      if(res.status===404)continue;
+      if(res.ok&&res.text){
+        try{const out=parseJSON(res.text);if(prov==='g'&&m!==gemModel){gemModel=m;ls.set('plate_model2',m)}aiUsed=(prov==='g'?'Gemini ':'Mistral ')+m;return out}
+        catch(e){last={status:502,prov,message:'unreadable reply'};continue}
       }
-      if(r.status===400||r.status===401||r.status===403)throw {code:'bad_key',message:j.error?.message||r.statusText};
-      last={status:r.status,message:j.error?.message||r.statusText};
+      if(res.status===400||res.status===401||res.status===403){dead[prov]=true;errs[prov]=res.message;last={status:res.status,prov,message:res.message};continue}
+      last={status:res.status||502,prov,message:res.message};
     }
     if(Date.now()-t0>LIMIT-5000)break;
+    if(order.every(([p])=>dead[p]))break;
     if(pass<1)await new Promise(res=>setTimeout(res,3000));
   }
+  const names={g:'Gemini',m:'Mistral'};
+  if(Object.keys(errs).length&&order.every(([p])=>dead[p]))throw {code:'bad_key',message:Object.keys(errs).map(p=>names[p]).join(' and ')+' refused the key ('+Object.values(errs)[0]+')'};
   if(last?.status===429)throw {code:'rate_limited',message:last.message};
-  if(last?.status===504)throw {code:'timeout',message:'Gemini was too slow to answer.'};
+  if(last?.status===504)throw {code:'timeout',message:'too slow'};
   if(last?.status>=500)throw {code:'busy',message:last.message};
-  throw {code:'no_model',message:last?.message||'No Gemini model answered.'};
+  if(last?.status===0)throw {code:'offline',message:last.message};
+  throw {code:'no_model',message:last?.message||'No AI model answered.'};
 }
 
 async function chatTurn(text){
@@ -520,7 +541,7 @@ async function chatTurn(text){
   const p=`${RULES}\n${review.ctx?'Context: '+review.ctx+'\n':''}Current items (JSON): ${JSON.stringify(review.items)}\nConversation so far:\n${review.hist.map(h=>h.role+': '+h.content).join('\n')}\nApply the user's latest message: correct, add or remove items and re-estimate. Return the FULL updated list. ${SCHEMA}`;
   try{const res=await ask(p);w.remove();applyResult(res)}catch(e){w.textContent=errText(e)}
 }
-const errText=e=>(e?.code==='rate_limited'?'The free Gemini limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?'Gemini refused the key. Check it under My target.':e?.code==='no_key'?e.message:e?.code==='busy'?'Google\'s free AI is overloaded right now (it tried several models). Try again in a few minutes.':e?.code==='timeout'?'Google\'s free AI is answering too slowly right now (it tried several models). Try again in a few minutes.':e?.code==='cancelled'?'Cancelled.':e?.name==='TypeError'?'No connection to Gemini. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+' You can still type the food or use Add item by hand.';
+const errText=e=>{const g=!!getKey(),m=!!getMKey(),who=g&&m?'Both free AIs (Gemini and Mistral) are':m?'Mistral is':'Google\'s free AI is';return (e?.code==='rate_limited'?'The free AI limit is used up for now. Try again in a minute, or tomorrow if it says daily.':e?.code==='bad_key'?e.message+'. Check your keys under My target.':e?.code==='no_key'?e.message:e?.code==='busy'?who+' overloaded right now. Try again in a few minutes.':e?.code==='timeout'?who+' answering too slowly right now. Try again in a few minutes.':e?.code==='cancelled'?'Cancelled.':e?.code==='offline'||e?.name==='TypeError'?'No connection to the AI. Check your internet.':'That didn\'t work: '+(e?.message||'unknown problem'))+(g&&!m?' Tip: add a free Mistral key under My target as a backup.':'')+' You can still type the food or use Add item by hand.'};
 
 async function shrink(file,max=1024){
   let bmp;try{bmp=await createImageBitmap(file,{resizeWidth:max,resizeQuality:'medium'})}catch{bmp=await createImageBitmap(file)}
@@ -646,7 +667,7 @@ $('#aChat').onclick=()=>{
   const rec=recents();
   openSheet(`<div class="shead"><h2>What did you eat?</h2><button class="x" data-close aria-label="Close">×</button></div>
   ${rec.length?`<p class="muted" style="margin:6px 0 0;font-size:14px">Recent foods, tap to re-add</p><div class="chips">${rec.map((r,k)=>`<button data-r="${k}">${esc(r.name)} · ${fmt(r.cal*(r.qty||1))}</button>`).join('')}</div>`:''}
-  <textarea id="dTxt" rows="3" placeholder="${sample?'e.g. two scrambled eggs, wheat toast with butter, black coffee':'Add a free Gemini key under My target to use this.'}" ${sample?'':'disabled'}></textarea>
+  <textarea id="dTxt" rows="3" placeholder="${sample?'e.g. two scrambled eggs, wheat toast with butter, black coffee':'Add a free AI key under My target to use this.'}" ${sample?'':'disabled'}></textarea>
   <div style="display:flex;gap:10px;margin-top:10px"><button class="btn pri" id="dGo" style="flex:1" ${sample?'':'disabled'}>Estimate</button><button class="btn ghost" id="dMan">Add by hand</button></div>`);
   $$('#sheet [data-r]').forEach(b=>b.onclick=()=>{const r=rec[+b.dataset.r];openReview({title:'Re-add',items:[{...r}]})});
   $('#dMan').onclick=()=>openReview({title:'Add food',items:[{name:'',portion:'',qty:1,cal:0,p:0,c:0,f:0,src:'manual'}]});
@@ -816,15 +837,25 @@ $('#fbForm').onsubmit=e=>{
 
 /* ---------- settings ---------- */
 function keySheet(){
-  openSheet(`<div class="shead"><h2>Turn on photo estimates</h2><button class="x" data-close aria-label="Close">×</button></div>
-  <p style="margin:6px 0">Plate photos and chat use Google Gemini's free tier. You need a free key, one time per phone:</p>
-  <ol style="padding-left:20px;margin:6px 0 10px"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with Google.</li><li>Tap <b>Create API key</b>, then copy it.</li><li>Paste it here.</li></ol>
-  <input id="kIn" placeholder="Paste key (starts with AIza…)" autocomplete="off" value="${esc(getKey())}">
-  <p class="muted" style="font-size:13px">Free as long as you don't add billing in Google. On the free tier Google may use requests to improve its products. The key stays on this phone.</p>
-  <div style="display:flex;gap:10px"><button class="btn pri" id="kSave" style="flex:1">Save key</button><button class="btn ghost" id="kTest">Test</button></div><p id="kMsg" class="muted" style="font-size:14px"></p>`);
-  const save=()=>{ls.set('plate_key',$('#kIn').value.trim());initAI()};
-  $('#kSave').onclick=()=>{save();closeSheet();renderMe();toast(sample?'Key saved':'Key removed')};
-  $('#kTest').onclick=async()=>{save();$('#kMsg').textContent='Testing…';try{const r=await ask('Return ONLY JSON: {"ok":true}');$('#kMsg').textContent=r?.ok?'Works. Model: '+gemModel:'Got an odd reply, but the key works.'}catch(e){$('#kMsg').textContent=errText(e)}};
+  openSheet(`<div class="shead"><h2>Photo estimates</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <p style="margin:6px 0">Plate photos and chat use free AI. Add one key, or both so one can cover when the other is busy. Each takes a couple of minutes, one time per phone.</p>
+  <h3 style="font-size:17px;margin-top:14px">1. Google Gemini</h3>
+  <ol style="padding-left:20px;margin:6px 0 10px"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with Google.</li><li>Tap <b>Create API key</b>, copy it, paste it here.</li></ol>
+  <input id="kIn" placeholder="Gemini key (starts with AIza…)" autocomplete="off" value="${esc(getKey())}">
+  <h3 style="font-size:17px;margin-top:16px">2. Mistral (backup)</h3>
+  <ol style="padding-left:20px;margin:6px 0 10px"><li>Open <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener">console.mistral.ai/api-keys</a> and sign up (it texts a code to a phone number, no card needed).</li><li>Pick the free plan if asked, tap <b>Create new key</b>, copy it, paste it here.</li></ol>
+  <input id="mIn" placeholder="Mistral key" autocomplete="off" value="${esc(getMKey())}">
+  <p class="muted" style="font-size:13px">Both are free as long as you don't add a payment method. On free plans, Google and Mistral may use requests to improve their AI (Mistral has an opt-out switch in its settings). Keys stay on this phone.</p>
+  <div style="display:flex;gap:10px"><button class="btn pri" id="kSave" style="flex:1">Save</button><button class="btn ghost" id="kTest">Test</button></div><p id="kMsg" class="muted" style="font-size:14px;white-space:pre-line"></p>`);
+  const save=()=>{ls.set('plate_key',$('#kIn').value.trim());ls.set('plate_mkey',$('#mIn').value.trim());initAI()};
+  $('#kSave').onclick=()=>{save();closeSheet();renderMe();toast(sample?'Saved':'Keys removed')};
+  $('#kTest').onclick=async()=>{save();const out=[];$('#kMsg').textContent='Testing…';
+    for(const [p,n,k] of [['g','Gemini',getKey()],['m','Mistral',getMKey()]]){
+      if(!k){out.push(n+': no key');continue}
+      $('#kMsg').textContent=[...out,'Testing '+n+'…'].join('\n');
+      try{await ask('Return ONLY JSON: {"ok":true}',{only:p});out.push(n+': works ('+aiUsed+')')}catch(e){out.push(n+': '+(e?.code==='bad_key'?'key refused, check it':e?.code==='busy'?'busy right now (key looks fine)':e?.code==='timeout'?'slow right now (key looks fine)':e?.code==='rate_limited'?'limit reached for today':(e?.message||'failed')))}
+    }
+    $('#kMsg').textContent=out.join('\n');};
 }
 $('#setKey').onclick=keySheet;
 $('#bkOut').onclick=()=>{
