@@ -234,6 +234,19 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 .msg.me{background:var(--ink);color:var(--bg);justify-self:end}
 .msg.wait{color:var(--mute)}
 .ask{display:flex;gap:8px;position:sticky;bottom:0;background:var(--bg);padding-top:8px}
+.rdd{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 14px;font-size:16px;font-weight:600;text-align:left;min-height:48px}
+.rdd span:first-child{flex:1}.rdd .muted{font-weight:400;font-size:14px}.rcar{transition:transform .2s}.rdd.open .rcar{transform:rotate(180deg)}
+.rlist{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px;margin-bottom:10px}
+.rlist input{width:100%;margin-bottom:6px}
+#rRows{max-height:min(46vh,340px);overflow-y:auto}
+.rrow{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:10px 6px;text-align:left;font-size:15px;min-height:48px}
+.rrow:last-child{border-bottom:0}.rrow b{font-size:14px;white-space:nowrap}
+.rnm{flex:1;min-width:0;display:flex;flex-direction:column}.rnm small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rck{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line)}
+.rrow.on{background:color-mix(in srgb,var(--red) 10%,transparent)}.rrow.on .rck{background:var(--red);border-color:var(--red);box-shadow:inset 0 0 0 3px var(--card)}
+.rsug{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px #0002;overflow:hidden}
+.rsug button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:12px 14px;font-size:15px;text-align:left}
+.rsug button:last-child{border-bottom:0}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
 .chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-size:14px;min-height:40px}
 .opts{display:grid;gap:10px;margin-top:10px}
@@ -269,7 +282,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.3';
+const VER='3.4';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -751,24 +764,44 @@ $('#aPhoto').onclick=()=>openCam('plate');
 
 /* describe */
 $('#aChat').onclick=()=>{
-  const rec=recents();
+  const rec=recents(),pick=new Set();
+  const row=(r,k)=>`<button class="rrow" data-r="${k}" aria-pressed="false"><span class="rck"></span><span class="rnm">${esc(r.name)}<small>${esc(r.portion||'')}${r.qty>1?' × '+r.qty:''}</small></span><b>${fmt(r.cal*(r.qty||1))}</b></button>`;
   openSheet(`<div class="shead"><h2>What did you eat?</h2><button class="x" data-close aria-label="Close">×</button></div>
-  ${rec.length?`<p class="muted" style="margin:6px 0 0;font-size:14px">Recent foods, tap to re-add</p><div class="chips">${rec.map((r,k)=>`<button data-r="${k}">${esc(r.name)} · ${fmt(r.cal*(r.qty||1))}</button>`).join('')}</div>`:''}
-  <textarea id="dTxt" rows="3" placeholder="${sample?'e.g. two scrambled eggs, wheat toast with butter, black coffee':'Add a free AI key under My target to use this.'}" ${sample?'':'disabled'}></textarea>
+  ${rec.length?`<button class="rdd" id="rDD" aria-expanded="false"><span>Recent foods</span><span class="muted" id="rCnt">${rec.length} saved</span><span class="rcar">▾</span></button>
+  <div class="rlist hide" id="rList"><input id="rFind" placeholder="Search recent foods" autocomplete="off"><div id="rRows">${rec.map(row).join('')}</div><p class="muted hide" id="rNone" style="font-size:14px;margin:8px 4px">No match. Describe it below instead.</p></div>`:''}
+  <div style="position:relative"><textarea id="dTxt" rows="3" placeholder="${sample?'e.g. two scrambled eggs, wheat toast with butter, black coffee':'Add a free AI key under My target to use this.'}" ${sample?'':'disabled'}></textarea><div class="rsug hide" id="rSug"></div></div>
   <div style="display:flex;gap:10px;margin-top:10px"><button class="btn pri" id="dGo" style="flex:1" ${sample?'':'disabled'}>Estimate</button><button class="btn ghost" id="dMan">Add by hand</button></div>`);
-  $$('#sheet [data-r]').forEach(b=>b.onclick=()=>{const r=rec[+b.dataset.r];openReview({title:'Re-add',items:[{...r}]})});
+  const sync=()=>{$$('#sheet .rrow').forEach(b=>{const on=pick.has(+b.dataset.r);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+    const n=pick.size,txt=$('#dTxt').value.trim();if($('#rCnt'))$('#rCnt').textContent=n?n+' picked':rec.length+' saved';
+    const go=$('#dGo');go.textContent=n&&txt?`Add ${n} + estimate the rest`:n?`Add ${n} food${n>1?'s':''}`:'Estimate';go.disabled=!n&&!sample};
+  const toggle=k=>{pick.has(k)?pick.delete(k):pick.add(k);sync()};
+  if(rec.length){
+    $('#rDD').onclick=()=>{const open=$('#rList').classList.toggle('hide')===false;$('#rDD').setAttribute('aria-expanded',open);$('#rDD').classList.toggle('open',open);if(open)$('#rFind').focus()};
+    $('#rFind').oninput=()=>{const q=$('#rFind').value.trim().toLowerCase();let any=0;$$('#rRows .rrow').forEach(b=>{const m=!q||rec[+b.dataset.r].name.toLowerCase().includes(q);b.classList.toggle('hide',!m);if(m)any++});$('#rNone').classList.toggle('hide',!!any)};
+    $$('#rRows .rrow').forEach(b=>b.onclick=()=>toggle(+b.dataset.r));
+  }
+  $('#dTxt').oninput=()=>{sync();const box=$('#rSug');const q=$('#dTxt').value.split(/[,\n]| and /).pop().trim().toLowerCase();
+    if(!rec.length||q.length<2){box.classList.add('hide');return}
+    const m=rec.map((r,k)=>[r,k]).filter(([r,k])=>!pick.has(k)&&r.name.toLowerCase().includes(q)).slice(0,4);
+    if(!m.length){box.classList.add('hide');return}
+    box.innerHTML=m.map(([r,k])=>`<button data-s="${k}">${esc(r.name)} <b>${fmt(r.cal*(r.qty||1))}</b></button>`).join('');box.classList.remove('hide');
+    $$('#rSug [data-s]').forEach(b=>b.onclick=()=>{const t=$('#dTxt'),parts=t.value.split(/(,|\n| and )/);parts.pop();t.value=parts.join('').replace(/(,|\n| and )\s*$/,'').trim();toggle(+b.dataset.s);box.classList.add('hide');t.focus();t.dispatchEvent(new Event('input'))})};
   $('#dMan').onclick=()=>openReview({title:'Add food',items:[{name:'',portion:'',qty:1,cal:0,p:0,c:0,f:0,src:'manual'}]});
-  $('#dGo').onclick=()=>{const v=$('#dTxt').value.trim();if(!v)return;openReview({title:'Your meal',ctx:'User described the meal in words.'});review.hist=[];firstText(v)};
+  $('#dGo').onclick=()=>{const v=$('#dTxt').value.trim(),items=[...pick].map(k=>({...rec[k]}));
+    if(!items.length&&!v)return;
+    if(items.length&&!v){openReview({title:items.length>1?'Recent foods':'Re-add',items});return}
+    openReview({title:'Your meal',items,ctx:'User described the meal in words.'+(items.length?' Some items were already added from recent foods; keep them unchanged in the list.':'')});review.hist=[];firstText(v,items.length>0)};
+  sync();
 };
-async function firstText(v){
+async function firstText(v,add){
   addMsg('me',v);review.hist.push({role:'user',content:v});
   const w=addMsg('ai wait','Estimating…');
-  try{const res=await ask(`${RULES}\nThe user describes what they ate: "${v}". Break it into items and estimate each. ${SCHEMA}`);w.remove();applyResult(res)}catch(e){w.textContent=errText(e)}
+  try{const res=await ask(`${RULES}\nThe user describes what they ate: "${v}". Break it into items and estimate each. ${SCHEMA}`);w.remove();if(!review)return;applyResult(res,add?{}:null)}catch(e){w.textContent=errText(e)}
 }
 function recents(){
   const seen=new Map();
   Object.keys(days).sort().reverse().forEach(d=>(days[d].items||[]).slice().reverse().forEach(i=>{const k=i.name.toLowerCase();if(!seen.has(k))seen.set(k,{name:i.name,portion:i.portion,qty:i.qty||1,cal:i.cal,p:i.p,c:i.c,f:i.f,src:'recent'})}));
-  return [...seen.values()].slice(0,15);
+  return [...seen.values()].slice(0,40);
 }
 
 /* barcode */
