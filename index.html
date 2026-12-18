@@ -84,14 +84,16 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 .dnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dnav button{background:rgba(255,255,255,.18);border:0;color:#fff;width:44px;height:44px;border-radius:50%;font-size:22px}
 .dnav h2{font-size:20px;text-align:center}
-.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:center;margin-top:12px}
-.ring{position:relative;aspect-ratio:1;max-width:240px;width:100%;margin:0 auto}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.ring .big{font:800 clamp(38px,11vw,54px)/1 Archivo,sans-serif}
-.ring .lbl{font-size:13px;opacity:.9}
-.eq{display:grid;gap:8px;font-size:15px}
-.eq div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.25);padding-bottom:6px}
+.garden{position:relative;margin-top:12px;border-radius:18px;overflow:hidden;background:#cfe7f3}
+#gSvg{display:block;width:100%;height:auto}
+.gpill{position:absolute;left:10px;top:10px;background:rgba(255,255,255,.88);color:#2f4f35;border-radius:999px;padding:5px 14px;font-size:14px;font-weight:600;max-width:calc(100% - 20px)}
+.gpill b{font:800 22px/1 Archivo,sans-serif}
+.gcap{background:#3e6249;font-size:13px;padding:8px 12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.gsw{transform-box:fill-box;transform-origin:50% 100%;animation:gsway 5s ease-in-out infinite}
+@keyframes gsway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+@media (prefers-reduced-motion:reduce){.gsw{animation:none}}
+.eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:14px;margin-top:12px}
+.eq div{display:flex;flex-direction:column;background:rgba(0,0,0,.16);border-radius:12px;padding:8px 10px}
 .eq b{font-family:Archivo,sans-serif;font-size:19px}
 .macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
 .mac{background:rgba(0,0,0,.16);border-radius:12px;padding:8px 10px;font-size:13px}
@@ -113,16 +115,15 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
   <header>
     <div class="wrap">
       <div class="dnav"><button id="prevD" aria-label="Previous day">‹</button><h2 id="dTitle">Today</h2><button id="nextD" aria-label="Next day">›</button></div>
-      <div class="hero">
-        <div class="ring">
-          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="11"/><circle id="ringArc" cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
-          <div class="mid"><div class="big" id="remain">–</div><div class="lbl" id="remainLbl">left today</div></div>
-        </div>
-        <div class="eq">
-          <div><span>Target</span><b id="eTarget">–</b></div>
-          <div><span>Food</span><b id="eFood">–</b></div>
-          <div><span>Exercise</span><b id="eEx">–</b></div>
-        </div>
+      <div class="garden">
+        <svg id="gSvg" viewBox="0 0 380 300" role="img" aria-label="Your garden: the sun shows today, flowers show recent days, the fence shows progress to your goal weight"></svg>
+        <div class="gpill"><b id="remain">–</b> <span id="remainLbl">calories left</span></div>
+        <div class="gcap" id="gCap"></div>
+      </div>
+      <div class="eq">
+        <div><span>Target</span><b id="eTarget">–</b></div>
+        <div><span>Food</span><b id="eFood">–</b></div>
+        <div><span>Exercise</span><b id="eEx">–</b></div>
       </div>
       <div class="macros" id="macros"></div>
     </div>
@@ -264,7 +265,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.1';
+const VER='3.2';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -326,9 +327,7 @@ function renderToday(){
   $('#nextD').style.visibility=cur>=today()?'hidden':'visible';
   $('#remain').textContent=fmt(Math.abs(left));
   $('#remainLbl').textContent=left>=0?'calories left':'calories over';
-  const pct=Math.min(1,t.cal/Math.max(1,budget));
-  $('#ringArc').setAttribute('stroke-dashoffset',326.7*(1-pct));
-  $('#ringArc').setAttribute('stroke',left<0?'#ffc22e':'#fff');
+  try{renderGarden(c,t.cal,budget)}catch(e){console.error(e)}
   $('#eTarget').textContent=fmt(c.target);$('#eFood').textContent='− '+fmt(t.cal);$('#eEx').textContent='+ '+fmt(ex);
   $('#macros').innerHTML=[['Protein',t.p,c.prot],['Carbs',t.c,c.carb],['Fat',t.f,c.fat]].map(([n,v,g])=>`<div class="mac">${n}<b>${r0(v)} / ${g}g</b><div class="bar"><i style="width:${Math.min(100,v/g*100)}%"></i></div></div>`).join('');
   $('#meals').innerHTML=MEALS.map(m=>{
@@ -339,6 +338,89 @@ function renderToday(){
   const pc=profile.exPct??0.5;
   $('#exHint').textContent=pc===0?'Logged for reference; your setting adds none of it to your budget.':pc===1?'All of it is added to today\'s budget.':'Half is added to today\'s budget, since watch estimates usually run high.';
 }
+/* ---------- garden (Today header) ---------- */
+const GS='http://www.w3.org/2000/svg';let gReady=null;
+function gel(t,a,p){const e=document.createElementNS(GS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+function gHash(str){let h=2166136261;for(const ch of str){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function gInit(){
+  const g=$('#gSvg');g.innerHTML='';let seed=7;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+  const defs=gel('defs',{},g);
+  const lg=(id,st,x2=0,y2=1)=>{const l=gel('linearGradient',{id,x1:0,y1:0,x2,y2},defs);st.forEach(([o,c,op])=>gel('stop',{offset:o,'stop-color':c,'stop-opacity':op??1},l))};
+  const rg=(id,st,cx=.5,cy=.5,r=.5)=>{const l=gel('radialGradient',{id,cx,cy,r},defs);st.forEach(([o,c,op])=>gel('stop',{offset:o,'stop-color':c,'stop-opacity':op??1},l))};
+  lg('gSky',[[0,'#8EC5E8'],[.6,'#CFE7F3'],[1,'#F6EFD9']]);rg('gGlow',[[0,'#FFF6C8',1],[.35,'#FFE9A0',.55],[1,'#FFE9A0',0]]);rg('gSunB',[[0,'#FFFBE6'],[.7,'#FFE58A'],[1,'#F9C846']],.42,.4,.6);
+  lg('gHF',[[0,'#B9D3A8'],[1,'#A3C493']]);lg('gHM',[[0,'#93BC75'],[1,'#7CA960']]);lg('gHN',[[0,'#6FA04F'],[1,'#5A8C3E']]);lg('gSoil',[[0,'#6B4A31'],[1,'#4E3423']]);lg('gLawn',[[0,'#6FA54A'],[1,'#4F8A33']]);
+  lg('gWood',[[0,'#9C8466'],[.5,'#B29A7A'],[1,'#8A7357']],1,0);lg('gPaint',[[0,'#E9E6DC'],[.45,'#FFFFFF'],[1,'#DAD5C7']],1,0);lg('gRail',[[0,'#F4F1E8'],[1,'#CFC8B6']]);lg('gRailW',[[0,'#A68F71'],[1,'#7E6850']]);
+  lg('gGate',[[0,'#E9B949'],[.5,'#F6CF6A'],[1,'#D9A535']],1,0);lg('gStem',[[0,'#4E8A3A'],[.5,'#6FA853'],[1,'#3F7430']],1,0);lg('gLeaf',[[0,'#7DB85E'],[1,'#3E7A2E']]);
+  rg('gPk',[[0,'#FFD1DE'],[.6,'#F48AA8'],[1,'#D9567C']],.5,.2,.8);rg('gYl',[[0,'#FFF1B0'],[.6,'#F8CF4B'],[1,'#E0A520']],.5,.3,.8);rg('gRd',[[0,'#FFB8A0'],[.6,'#F06A4E'],[1,'#C8432C']],.5,.3,.8);
+  rg('gWh',[[0,'#FFFFFF'],[.8,'#F6F3EC'],[1,'#DCD6C8']],.5,.2,.9);rg('gPu',[[0,'#D9C8F4'],[1,'#8B68C6']],.4,.3,.7);rg('gCtr',[[0,'#FFD866'],[1,'#D98E18']],.4,.35,.6);rg('gSfc',[[0,'#8A5A35'],[1,'#4A2E1A']],.4,.35,.6);rg('gShad',[[0,'#000',.35],[1,'#000',0]]);
+  const f1=gel('filter',{id:'gSoft',x:'-20%',y:'-20%',width:'140%',height:'140%'},defs);gel('feGaussianBlur',{stdDeviation:1.6},f1);
+  const f2=gel('filter',{id:'gSoft2',x:'-50%',y:'-50%',width:'200%',height:'200%'},defs);gel('feGaussianBlur',{stdDeviation:4},f2);
+  gel('rect',{width:380,height:300,fill:'url(#gSky)'},g);
+  const sun=gel('g',{},g);gel('circle',{r:46,fill:'url(#gGlow)'},sun);gel('circle',{r:15,fill:'url(#gSunB)'},sun);
+  const cloud=(x,y,sc,o)=>{const c=gel('g',{transform:`translate(${x} ${y}) scale(${sc})`,opacity:o},g);[[0,0,22,10],[16,-7,15,11],[-14,-4,12,8],[30,1,14,8]].forEach(([a,b,rx,ry])=>gel('ellipse',{cx:a,cy:b,rx,ry,fill:'#fff'},c));gel('ellipse',{cx:8,cy:6,rx:34,ry:5,fill:'#DCE8F0'},c)};
+  cloud(300,30,.8,.9);cloud(205,72,.55,.75);cloud(330,92,.45,.6);
+  gel('path',{d:'M0 150 Q60 118 130 132 T260 124 T380 130 V300 H0Z',fill:'url(#gHF)'},g);
+  for(let i=0;i<26;i++)gel('ellipse',{cx:R()*380,cy:128+R()*10,rx:6+R()*7,ry:5+R()*5,fill:'#9FBE8C',opacity:.8},g);
+  gel('path',{d:'M0 175 Q100 145 200 165 T380 158 V300 H0Z',fill:'url(#gHM)'},g);gel('path',{d:'M0 196 Q120 176 240 192 T380 188 V300 H0Z',fill:'url(#gHN)'},g);
+  gel('path',{d:'M0 212 Q190 204 380 212 V238 H0Z',fill:'url(#gSoil)'},g);
+  for(let i=0;i<140;i++)gel('circle',{cx:R()*380,cy:212+R()*24,r:.6+R()*1.3,fill:R()>.5?'#7C5A3F':'#3E2A1C',opacity:.7},g);
+  const cols=['#5E9A40','#77B055','#4C8434'];for(let i=0;i<90;i++){const x=R()*380,hh=9*(.5+R()*.8),b=(R()-.5)*8;gel('path',{d:`M${x-1.4} 214 Q${x+b*.5} ${214-hh*.6} ${x+b} ${214-hh} Q${x+b*.4} ${214-hh*.55} ${x+1.4} 214Z`,fill:cols[Math.floor(R()*3)]},g)}
+  const flowers=gel('g',{},g);
+  const bf=gel('g',{transform:'translate(150 140) rotate(-12)'},g);
+  [['M0 0 C-12 -14 -20 -4 -14 4 C-10 8 -4 5 0 0Z','#F2A33A'],['M0 0 C12 -14 20 -4 14 4 C10 8 4 5 0 0Z','#F2A33A'],['M0 1 C-8 6 -10 13 -4 13 C-1 12 0 6 0 1Z','#E0891F'],['M0 1 C8 6 10 13 4 13 C1 12 0 6 0 1Z','#E0891F']].forEach(([d,f])=>gel('path',{d,fill:f},bf));
+  gel('rect',{x:-1,y:-5,width:2,height:16,rx:1,fill:'#2A1C10'},bf);gel('path',{d:'M-1 -5 q-3 -5 -5 -6 M1 -5 q3 -5 5 -6',stroke:'#2A1C10','stroke-width':.7,fill:'none'},bf);
+  gel('path',{d:'M0 238 Q190 232 380 238 V300 H0Z',fill:'url(#gLawn)'},g);
+  const fence=gel('g',{},g);
+  gReady={sun,flowers,fence,bf};
+}
+function gStem(p,x,y,h,b){gel('path',{d:`M${x-1.6} ${y} Q${x+b} ${y-h/2} ${x-.6} ${y-h} L${x+.9} ${y-h} Q${x+b+2.4} ${y-h/2} ${x+1.6} ${y}Z`,fill:'url(#gStem)'},p);
+  const lf=(yy,dir,sc)=>{gel('path',{d:`M${x} ${yy} q${dir*8*sc} ${-10*sc} ${dir*20*sc} ${-12*sc} q${-dir*6*sc} ${10*sc} ${-dir*20*sc} ${12*sc}Z`,fill:'url(#gLeaf)'},p);gel('path',{d:`M${x} ${yy} q${dir*10*sc} ${-7*sc} ${dir*19*sc} ${-11.5*sc}`,stroke:'#2F6324','stroke-width':.6,fill:'none',opacity:.6},p)};
+  lf(y-h*.3,-1,1);lf(y-h*.52,1,.85)}
+const GF={
+  daisy(p,x,y){for(let i=0;i<14;i++)gel('path',{d:`M${x} ${y} q-3.4 -6 -1.2 -13 q1.2 -1.6 2.4 0 q2.2 7 -1.2 13Z`,fill:'url(#gWh)',stroke:'#CFC7B5','stroke-width':.3,transform:`rotate(${i*360/14} ${x} ${y})`},p);gel('circle',{cx:x,cy:y,r:5,fill:'url(#gCtr)'},p)},
+  tulip(p,x,y,gr){gel('path',{d:`M${x-9} ${y-8} Q${x-11} ${y+8} ${x} ${y+10} Q${x+11} ${y+8} ${x+9} ${y-8} Q${x+5} ${y-2} ${x+3} ${y-12} Q${x} ${y-4} ${x-3} ${y-12} Q${x-5} ${y-2} ${x-9} ${y-8}Z`,fill:`url(#${gr})`},p);gel('path',{d:`M${x-4} ${y+8} Q${x-6} ${y-2} ${x} ${y-10} Q${x+6} ${y-2} ${x+4} ${y+8}Z`,fill:'#fff',opacity:.18},p)},
+  sun(p,x,y){for(let r=0;r<2;r++)for(let i=0;i<18;i++)gel('path',{d:`M${x} ${y} q-4 -9 -1.5 -${19-r*3} q1.5 -1.5 3 0 q2.5 ${10-r} -1.5 ${19-r*3}Z`,fill:r?'#F2B526':'url(#gYl)',transform:`rotate(${i*20+r*10} ${x} ${y})`},p);gel('circle',{cx:x,cy:y,r:9.5,fill:'url(#gSfc)'},p);for(let i=0;i<30;i++){const rr=Math.sqrt(i)*1.5,a=i*2.4;gel('circle',{cx:x+Math.cos(a)*rr,cy:y+Math.sin(a)*rr,r:.6,fill:'#2E1C10',opacity:.7},p)}},
+  poppy(p,x,y){for(let i=0;i<4;i++)gel('path',{d:`M${x} ${y} C${x-12} ${y-4} ${x-10} ${y-17} ${x} ${y-15} C${x+10} ${y-17} ${x+12} ${y-4} ${x} ${y}Z`,fill:'url(#gRd)',transform:`rotate(${i*90+20} ${x} ${y})`},p);gel('circle',{cx:x,cy:y,r:4,fill:'#2A1F24'},p)},
+  lav(p,x,y,h){gel('path',{d:`M${x} ${y} L${x} ${y-h}`,stroke:'#5C8A47','stroke-width':1.6},p);for(let i=0;i<9;i++){const yy=y-h+i*3.6,sc=1-i*.04;gel('ellipse',{cx:x-1.8,cy:yy,rx:2.2*sc,ry:3*sc,fill:'url(#gPu)'},p);gel('ellipse',{cx:x+1.8,cy:yy+1.8,rx:2.2*sc,ry:3*sc,fill:'url(#gPu)'},p)}},
+  bud(p,x,y){gel('path',{d:`M${x-1} ${y} Q${x-3} ${y-20} ${x+6} ${y-30} L${x+7} ${y-29} Q${x-1} ${y-20} ${x+1} ${y}Z`,fill:'#7E9A5E'},p);gel('path',{d:`M${x+6} ${y-30} q4 -1 6 4 q-2 6 -7 4 q-3 -4 1 -8Z`,fill:'#A8A070'},p);gel('path',{d:`M${x} ${y-12} q-9 2 -13 10 q8 0 13 -10Z`,fill:'#86A06A'},p)},
+  seed(p,x,y){gel('path',{d:`M${x} ${y} v-8`,stroke:'#6FA853','stroke-width':1.6},p);gel('path',{d:`M${x} ${y-7} q-6 -1 -7 -6 q5 0 7 6Z M${x} ${y-7} q6 -1 7 -6 q-5 0 -7 6Z`,fill:'#86C062'},p)}
+};
+function gFence(n,N,label,open){const F=gReady.fence;F.innerHTML='';const x0=8,w=25,gap=5,top=240,bot=292;let s=11;const R=()=>{s=(s*16807)%2147483647;return s/2147483647};
+  gel('rect',{x:0,y:bot-2,width:380,height:10,fill:'#000',opacity:.18,filter:'url(#gSoft2)'},F);
+  [252,276].forEach(y=>{gel('rect',{x:x0-4,y,width:N*(w+gap)+2,height:7,rx:1.5,fill:n>0?'url(#gRail)':'url(#gRailW)'},F);gel('rect',{x:x0-4,y:y+7,width:N*(w+gap)+2,height:2,fill:'#000',opacity:.15},F)});
+  for(let i=0;i<N;i++){const x=x0+i*(w+gap),on=i<n,d=`M${x} ${bot} V${top+9} L${x+w/2} ${top} L${x+w} ${top+9} V${bot}Z`;
+    gel('path',{d,fill:'#000',opacity:.2,transform:'translate(3 2)',filter:'url(#gSoft)'},F);gel('path',{d,fill:on?'url(#gPaint)':'url(#gWood)',stroke:on?'#CBC4B2':'#6F5B44','stroke-width':.8},F);
+    if(!on){for(let k=0;k<4;k++){const gx=x+4+k*5+R()*2;gel('path',{d:`M${gx} ${top+10} Q${gx+1.5} ${top+30} ${gx-.5} ${bot-3}`,stroke:'#7A644C','stroke-width':.6,fill:'none',opacity:.7},F)}gel('ellipse',{cx:x+w*.6,cy:top+30+R()*10,rx:1.6,ry:2.6,fill:'#6F5B44',opacity:.7},F)}
+    else gel('path',{d:`M${x+w*.72} ${top+8} V${bot-2}`,stroke:'#000',opacity:.06,'stroke-width':6},F);
+    gel('circle',{cx:x+w/2,cy:255.5,r:.9,fill:on?'#9C9585':'#4A3B2C'},F);gel('circle',{cx:x+w/2,cy:279.5,r:.9,fill:on?'#9C9585':'#4A3B2C'},F);
+    if(on&&(i+1)%2===0){for(let j=0;j<5;j++)gel('ellipse',{cx:x+w/2+Math.cos(j*1.256)*2.6,cy:top+14+Math.sin(j*1.256)*2.6,rx:2.2,ry:2.2,fill:'#F48AA8'},F);gel('circle',{cx:x+w/2,cy:top+14,r:1.3,fill:'#F8CF4B'},F)}}
+  const gx=x0+N*(w+gap);[gx,gx+66].forEach(px=>{gel('rect',{x:px,y:top-10,width:8,height:bot-top+10,fill:'url(#gWood)',stroke:'#6F5B44','stroke-width':.6},F);gel('rect',{x:px-1,y:top-13,width:10,height:4,rx:1,fill:'#8A7357'},F)});
+  if(open)gel('path',{d:`M${gx+8} ${top} L${gx+26} ${top+6} L${gx+26} ${bot-2} L${gx+8} ${bot-6}Z`,fill:'url(#gGate)',stroke:'#B58421'},F);
+  else{for(let k=0;k<5;k++)gel('rect',{x:gx+10+k*11.4,y:top+2,width:9,height:bot-top-6,rx:1,fill:'url(#gGate)',stroke:'#B58421','stroke-width':.6},F);gel('rect',{x:gx+9,y:top+10,width:58,height:5,fill:'#D9A535'},F);gel('rect',{x:gx+9,y:bot-16,width:58,height:5,fill:'#D9A535'},F);gel('path',{d:`M${gx+12} ${bot-14} L${gx+64} ${top+14}`,stroke:'#C8922A','stroke-width':4},F)}
+  gel('rect',{x:gx+16,y:top+16,width:44,height:15,rx:3,fill:'#FFFDF5',stroke:'#8A7357'},F);const tx=gel('text',{x:gx+38,y:top+27,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#2F4F35','font-family':'system-ui,sans-serif'},F);tx.textContent=label}
+function renderGarden(c,eaten,budget){
+  if(!gReady)gInit();
+  const v=eaten/Math.max(1,budget),t=Math.min(v,1),x=(1-t)*(1-t)*30+2*(1-t)*t*190+t*t*350,y=(1-t)*(1-t)*150+2*(1-t)*t*(-20)+t*t*150;
+  gReady.sun.setAttribute('transform',`translate(${x} ${y})`);gReady.sun.style.opacity=v>1?0:1;
+  const F=gReady.flowers;F.innerHTML='';const kinds=['daisy','tulipP','lav','poppy','daisy','tulipY','poppy','lav','tulipP','daisy','sun','tulipY'];
+  for(let k=12;k>=1;k--){const d=addD(cur,-k),dy=days[d],i=12-k,x=20+i*31,base=226,its=dy?.items||[];
+    const st=!its.length?'none':tot(its).cal<=c.target+r0(num(dy.ex)*(profile.exPct??0.5))?'on':'off';
+    gel('ellipse',{cx:x+3,cy:base+1,rx:9,ry:2.5,fill:'url(#gShad)'},F);const p=gel('g',{class:'gsw',style:`animation-delay:${(i%5)*-.9}s`},F);p.dataset.st=st;
+    if(st==='none'){GF.seed(p,x,base);continue}if(st==='off'){GF.bud(p,x,base);continue}
+    const kd=kinds[gHash(d)%kinds.length],h=kd==='sun'?100:kd==='lav'?62:54+(gHash(d+'h')%22);
+    if(kd==='lav'){GF.lav(p,x-4,base,h);GF.lav(p,x+4,base,h-8);continue}
+    gStem(p,x,base,h,i%2?5:-5);const fy=base-h;
+    if(kd==='tulipP')GF.tulip(p,x,fy,'gPk');else if(kd==='tulipY')GF.tulip(p,x,fy,'gYl');else GF[kd](p,x,fy)}
+  const ws=(profile.weights||[]).slice().sort((a,b)=>a.d<b.d?-1:1),start=num(ws[0]?.lb)||num(profile.lb),now=num(ws[ws.length-1]?.lb)||start,goal=num(profile.glb);
+  const f1=n=>(Math.round(n*10)/10).toString();let n,cap,label,open=false;
+  if(!goal||Math.abs(start-goal)<0.5){n=10;label='Steady';cap=`Holding steady at ${f1(now)} lb`}
+  else{const total=Math.abs(start-goal),done=Math.max(0,(start-now)*Math.sign(start-goal)),prog=Math.min(1,done/total);
+    n=Math.floor(prog*10+1e-9);open=prog>=1;label=open?'Made it!':'Goal';cap=`${f1(Math.min(done,total))} of ${f1(total)} lb · fence ${Math.round(prog*100)}% painted`}
+  gFence(n,10,label,open);gReady.fence.dataset.n=n;
+  const on=[...F.querySelectorAll('[data-st=on]')].length;
+  $('#gCap').innerHTML=`<span>${esc(cap)}</span><span>${on} of 12 days in bloom</span>`;
+}
+
 $('#prevD').onclick=()=>{cur=addD(cur,-1);renderToday()};
 $('#nextD').onclick=()=>{if(cur<today()){cur=addD(cur,1);renderToday()}};
 $('#exSave').onclick=()=>{day(cur).ex=Math.max(0,num($('#exIn').value));saveDay(cur);renderToday();toast('Exercise saved')};
