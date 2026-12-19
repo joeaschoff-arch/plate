@@ -223,6 +223,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 .ritem{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px;margin:8px 0}
 .ritem .top{display:flex;gap:8px;align-items:center}
 .ritem .top input{font-weight:600}
+.phint{font-size:12.5px;color:var(--redd);margin:4px 2px 0}.phint.warn{color:var(--mute)}.phint .link{border:0;background:none;color:var(--redd);font-weight:700;padding:0;text-decoration:underline;font-size:12.5px}
 .ritem .nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
 .ritem .nums label{margin:0 0 2px;font-size:11px;color:var(--mute);font-weight:500}
 .ritem .nums input{padding:8px 6px;text-align:center}
@@ -282,7 +283,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.4';
+const VER='3.5';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -465,11 +466,53 @@ function showSheet(){holding=false;$('#scrim').classList.remove('hide')}
 $('#scrim').onclick=e=>{if(e.target.id==='scrim')closeSheet()};
 let toastT;function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:20;font-size:14px;max-width:90%';document.body.appendChild(t)}t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',2600)}
 
+const PBASE=new WeakMap();
+const UNITS={g:['m',1],gram:['m',1],gr:['m',1],kg:['m',1000],kilogram:['m',1000],oz:['m',28.35],ounce:['m',28.35],lb:['m',453.6],lbs:['m',453.6],pound:['m',453.6],
+  ml:['v',1],milliliter:['v',1],l:['v',1000],liter:['v',1000],litre:['v',1000],cup:['v',240],c:['v',240],tbsp:['v',15],tablespoon:['v',15],tbs:['v',15],tsp:['v',5],teaspoon:['v',5],floz:['v',29.57],'fl oz':['v',29.57],pint:['v',473],quart:['v',946]};
+function parsePortion(str){
+  let t=String(str||'').toLowerCase().replace(/½/g,' 1/2').replace(/¼/g,' 1/4').replace(/¾/g,' 3/4').replace(/⅓/g,' 1/3').replace(/⅔/g,' 2/3').trim();
+  t=t.replace(/^(a|an|one)\s+/,'1 ').replace(/^two\s+/,'2 ').replace(/^three\s+/,'3 ').replace(/^half( a| an)?\s+/,'0.5 ');
+  let n=0,mm;
+  if(mm=t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)/))n=+mm[1]+(+mm[3]?mm[2]/mm[3]:0);
+  else if(mm=t.match(/^(\d+)\s*\/\s*(\d+)/))n=+mm[2]?mm[1]/mm[2]:0;
+  else if(mm=t.match(/^(\d+(?:\.\d+)?|\.\d+)/))n=parseFloat(mm[1]);
+  if(!mm||!(n>0))return null;
+  let rest=t.slice(mm[0].length).replace(/^\s*-?\s*/,'').replace(/^of\s+/,'').trim(),unit='';
+  const sing=w=>/ies$/.test(w)?w.slice(0,-3)+'y':/(ches|shes|xes|sses|oes)$/.test(w)?w.slice(0,-2):/[^s]s$/.test(w)&&w.length>2?w.slice(0,-1):w;
+  if(/^fl\.?\s*oz/.test(rest))unit='fl oz';else{const w=(rest.match(/^[a-z]+/)||[''])[0];unit=UNITS[w]?w:sing(w)}
+  return {n,unit,rest};
+}
+function portionRatio(a,b){
+  const A=parsePortion(a),B=parsePortion(b);if(!A||!B)return null;
+  if(A.unit===B.unit)return B.n/A.n;
+  let ua=UNITS[A.unit],ub=UNITS[B.unit];if(ua&&ub){if(ua[0]!==ub[0]){if(A.unit==='oz')ua=UNITS['fl oz'];else if(B.unit==='oz')ub=UNITS['fl oz']}if(ua[0]===ub[0])return (B.n*ub[1])/(A.n*ua[1])}
+  if(!A.unit&&!B.unit)return B.n/A.n;
+  return null;
+}
+function portionScale(row,it,onChange){
+  const base=PBASE.get(it),hint=row.querySelector('.phint'),r=base&&base.portion?portionRatio(base.portion,it.portion):null;
+  const setNum=(f,v)=>{it[f]=v;const el=row.querySelector(`input[data-f=${f}]`);if(el)el.value=r0(v)};
+  if(r&&isFinite(r)&&r>0){setNum('cal',Math.round(base.cal*r));['p','c','f'].forEach(f=>setNum(f,Math.round(base[f]*r*10)/10));
+    hint.textContent=Math.abs(r-1)<0.001?'':`Calories and macros adjusted for ${it.portion.trim()} (×${Math.round(r*100)/100})`;hint.classList.toggle('hide',Math.abs(r-1)<0.001);hint.classList.remove('warn');return}
+  if(!it.portion.trim()||it.portion===base?.portion){hint.classList.add('hide');return}
+  hint.classList.remove('hide');hint.classList.add('warn');
+  hint.innerHTML=`Plate can't resize "${esc(base?.portion||'')}" to "${esc(it.portion)}" by itself.${sample&&it.name.trim()?' <button class="link" data-reest>Re-estimate with AI</button>':' Change Cal or Servings to match.'}`;
+  const b=hint.querySelector('[data-reest]');if(b)b.onclick=async()=>{b.disabled=true;b.textContent='Estimating…';
+    try{const res=await ask(`${RULES}\nRe-estimate ONE food for a new portion. Food: "${it.name}". New portion: "${it.portion}". Return exactly one item for that portion. ${SCHEMA}`);const n=(res.items||[])[0];if(!n)throw {code:'bad_reply'};
+      let cal=num(n.cal);const g=num(n.grams),k=num(n.kcal_per_100g);if(g>0&&k>0){const calc=g*k/100;if(!cal||Math.abs(calc-cal)/calc>0.15)cal=calc}
+      setNum('cal',Math.round(cal));['p','c','f'].forEach(f=>setNum(f,Math.round(num(n[f])*10)/10));PBASE.set(it,{portion:it.portion,cal:it.cal,p:it.p,c:it.c,f:it.f});
+      hint.classList.remove('warn');hint.textContent=`Re-estimated for ${it.portion.trim()}`;onChange&&onChange()}
+    catch(e){hint.textContent=errText(e)}};
+}
 function renderRItems(box,items,withDel=true,onChange){
   box.innerHTML=items.map((i,k)=>`<div class="ritem" data-k="${k}"><div class="top"><input data-f="name" value="${esc(i.name)}" aria-label="Food name">${withDel?`<button class="del" data-del="${k}" aria-label="Remove">×</button>`:''}</div>
   <input data-f="portion" value="${esc(i.portion||'')}" placeholder="Portion, e.g. 1 cup" style="margin-top:6px;font-size:15px;padding:8px 10px">
   <div class="nums">${[['qty','Servings'],['cal','Cal'],['p','Protein'],['c','Carbs'],['f','Fat']].map(([f,l])=>`<div><label>${l}</label><input data-f="${f}" type="number" inputmode="decimal" step="any" value="${esc(f==='qty'?(i.qty??1):r0(num(i[f])))}"></div>`).join('')}</div></div>`).join('');
-  box.querySelectorAll('.ritem input').forEach(inp=>inp.oninput=()=>{const k=+inp.closest('.ritem').dataset.k,f=inp.dataset.f;items[k][f]=(f==='name'||f==='portion')?inp.value:num(inp.value);onChange&&onChange()});
+  box.querySelectorAll('.ritem input[data-f=portion]').forEach(inp=>inp.insertAdjacentHTML('afterend','<div class="phint hide"></div>'));
+  box.querySelectorAll('.ritem input').forEach(inp=>inp.oninput=()=>{const row=inp.closest('.ritem'),k=+row.dataset.k,f=inp.dataset.f,it=items[k];
+    if(f==='portion'){if(!PBASE.has(it))PBASE.set(it,{portion:it.portion||'',cal:num(it.cal),p:num(it.p),c:num(it.c),f:num(it.f)});it.portion=inp.value;portionScale(row,it,onChange)}
+    else{it[f]=f==='name'?inp.value:num(inp.value);if(['cal','p','c','f'].includes(f))PBASE.set(it,{portion:it.portion||'',cal:num(it.cal),p:num(it.p),c:num(it.c),f:num(it.f)})}
+    onChange&&onChange()});
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{items.splice(+b.dataset.del,1);renderRItems(box,items,withDel,onChange);onChange&&onChange()});
 }
 
