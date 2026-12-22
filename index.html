@@ -284,7 +284,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.6';
+const VER='3.7';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -373,31 +373,41 @@ TH.txt=(p,x,y,s,o={})=>{const t=TH.el('text',Object.assign({x,y,'font-family':'A
 /* ================= WOODSHED ================= */
 function drawWoodshed(svg,D){
  svg.innerHTML='';const E=TH.el,R=TH.rng(11),{lg,rg,u}=TH.defs(svg,'ws'),g=svg;
- lg('sky',[[0,'#7FA6C9'],[.55,'#C9D6E0'],[.85,'#F3D9BF'],[1,'#F6C9A0']]);rg('sun',[[0,'#FFF4D8',1],[.25,'#FFE3B0',.6],[1,'#FFD9A0',0]]);
- lg('snowF',[[0,'#F4F7FA'],[1,'#D8E2EC']]);lg('snowN',[[0,'#FFFFFF'],[1,'#E3EBF3']]);lg('roof',[[0,'#7A8288'],[.5,'#9AA3A9'],[1,'#5E666C']],1,0);
+ const SEA=D.season||'winter',WIN=SEA==='winter';
+ const P={winter:{sky:['#7FA6C9','#C9D6E0','#F3D9BF','#F6C9A0'],far:['#F4F7FA','#D8E2EC'],near:['#FFFFFF','#E3EBF3'],sun:[330,132],shad:'#7E8A98'},
+  spring:{sky:['#86BEE6','#CDE6F4','#EEF6E6','#F6F1DC'],far:['#BFDE96','#9CC774'],near:['#A6D373','#7DB352'],sun:[320,96],shad:'#3E5A2A'},
+  summer:{sky:['#4F98DA','#9DCDF0','#E4F2F8','#F8F1D8'],far:['#A6CC6E','#82B04E'],near:['#86BE52','#5E9A36'],sun:[300,78],shad:'#2E4A1E'},
+  fall:{sky:['#86A9C8','#D5D8D0','#F3D3A0','#F0B070'],far:['#CDBA7A','#A8925A'],near:['#A4AE62','#7E8840'],sun:[334,128],shad:'#4A3E22'}}[SEA];
+ lg('sky',[[0,P.sky[0]],[.55,P.sky[1]],[.85,P.sky[2]],[1,P.sky[3]]]);rg('sun',[[0,'#FFF4D8',1],[.25,'#FFE3B0',.6],[1,'#FFD9A0',0]]);
+ lg('snowF',[[0,P.far[0]],[1,P.far[1]]]);lg('snowN',[[0,P.near[0]],[1,P.near[1]]]);lg('roof',[[0,'#7A8288'],[.5,'#9AA3A9'],[1,'#5E666C']],1,0);
  lg('board',[[0,'#6E5A48'],[.5,'#86705A'],[1,'#5E4C3C']],1,0);lg('post',[[0,'#5E4630'],[.35,'#8E6E4E'],[.7,'#7A5C40'],[1,'#4E3A28']],1,0);
  lg('shade',[[0,'#000',.45],[1,'#000',0]]);lg('barn',[[0,'#A83A2E'],[1,'#7A241C']],1,0);
  rg('oak',[[0,'#F0D7A8'],[.55,'#DDB67E'],[.85,'#B98A52'],[1,'#7A5230']],.48,.46,.55);rg('birch',[[0,'#F6E7C8'],[.6,'#E6CFA0'],[.88,'#C9A876'],[1,'#8A6A44']],.5,.5,.55);rg('ash',[[0,'#EBCB98'],[.6,'#D2A66C'],[.88,'#A87A48'],[1,'#6E4A2C']],.46,.5,.55);
  lg('handle',[[0,'#B88A52'],[.5,'#D9B07A'],[1,'#8E6436']],1,0);lg('steel',[[0,'#5E666C'],[.4,'#C9D1D6'],[.6,'#8E979C'],[1,'#4A5156']]);
  lg('bark',[[0,'#4A3424'],[.5,'#6B4E36'],[1,'#3A2818']],1,0);lg('wicker',[[0,'#C9A06A'],[1,'#8E6A3E']]);rg('smoke',[[0,'#E8ECF0',.8],[1,'#E8ECF0',0]]);
  /* sky + sun */
- E('rect',{width:380,height:300,fill:u('sky')},g);E('circle',{cx:330,cy:132,r:80,fill:u('sun')},g);E('circle',{cx:330,cy:132,r:13,fill:'#FFF3D6'},g);
+ E('rect',{width:380,height:300,fill:u('sky')},g);E('circle',{cx:P.sun[0],cy:P.sun[1],r:80,fill:u('sun')},g);E('circle',{cx:P.sun[0],cy:P.sun[1],r:13,fill:'#FFF3D6'},g);
  for(let i=0;i<4;i++)E('ellipse',{cx:40+i*90+R()*30,cy:70+R()*25,rx:34+R()*20,ry:5+R()*3,fill:'#fff',opacity:.35,filter:u('b2')},g);
  /* far field + bare tree line */
  E('path',{d:'M0 150 Q90 138 190 146 T380 140 V300 H0Z',fill:u('snowF')},g);
- const tree=(x,y,h,w)=>{const p=E('g',{opacity:.55},g);E('path',{d:`M${x} ${y} L${x} ${y-h}`,stroke:'#5A5048','stroke-width':w},p);
+ const canopy={spring:['#B9DC8E','#A6D07A','#C6E49E'],summer:['#4E8A34','#5E9A3E','#3E7A2C'],fall:['#E08A2E','#C8502A','#E8B83A','#A8742A']}[SEA];
+ const tree=(x,y,h,w)=>{if(canopy){const p=E('g',{},g);E('path',{d:`M${x} ${y} L${x} ${y-h*.6}`,stroke:'#5A4A3A','stroke-width':w*1.4},p);for(let k=0;k<5;k++)E('circle',{cx:x+(R()-.5)*h*.5,cy:y-h*.62-(R())*h*.35,r:h*(.18+R()*.12),fill:canopy[Math.floor(R()*canopy.length)],opacity:.95},p);if(SEA==='spring')for(let k=0;k<7;k++)E('circle',{cx:x+(R()-.5)*h*.6,cy:y-h*.6-R()*h*.45,r:1.6,fill:R()>.4?'#F7B8CC':'#FFFFFF'},p);return}
+  const p=E('g',{opacity:.55},g);E('path',{d:`M${x} ${y} L${x} ${y-h}`,stroke:'#5A5048','stroke-width':w},p);
   for(let k=0;k<6;k++){const yy=y-h*(.35+k*.1),dir=k%2?1:-1,l=h*(.35-k*.04);E('path',{d:`M${x} ${yy} q${dir*l*.4} ${-l*.3} ${dir*l*.8} ${-l*.7}`,stroke:'#5A5048','stroke-width':w*.5,fill:'none'},p);E('path',{d:`M${x+dir*l*.45} ${yy-l*.32} q${dir*l*.2} ${-l*.1} ${dir*l*.25} ${-l*.45}`,stroke:'#5A5048','stroke-width':w*.3,fill:'none'},p)}};
  for(let i=0;i<16;i++)tree(8+i*24+R()*10,146-R()*4,22+R()*16,1.2+R()*.6);
  /* barn + farmhouse far left */
- E('rect',{x:20,y:118,width:46,height:28,fill:u('barn')},g);E('path',{d:'M16 120 L43 100 L70 120Z',fill:'#5A3A34'},g);E('path',{d:'M16 120 L43 100 L70 120 L66 121 L43 104 L20 121Z',fill:'#fff'},g);E('rect',{x:36,y:128,width:14,height:18,fill:'#5E1A14'},g);
- E('rect',{x:76,y:126,width:30,height:20,fill:'#E9E2D2'},g);E('path',{d:'M73 127 L91 114 L109 127Z',fill:'#fff'},g);E('rect',{x:98,y:110,width:5,height:10,fill:'#7A5A48'},g);E('rect',{x:82,y:132,width:6,height:6,fill:'#FFD98A'},g);
- for(let i=0;i<5;i++)E('circle',{cx:101+i*5+R()*3,cy:104-i*9,r:4+i*2.4,fill:u('smoke'),filter:u('b2')},g);
+ E('rect',{x:20,y:118,width:46,height:28,fill:u('barn')},g);E('path',{d:'M16 120 L43 100 L70 120Z',fill:'#5A3A34'},g);if(WIN)E('path',{d:'M16 120 L43 100 L70 120 L66 121 L43 104 L20 121Z',fill:'#fff'},g);E('rect',{x:36,y:128,width:14,height:18,fill:'#5E1A14'},g);
+ E('rect',{x:76,y:126,width:30,height:20,fill:'#E9E2D2'},g);E('path',{d:'M73 127 L91 114 L109 127Z',fill:WIN?'#fff':'#6B4A3A'},g);E('rect',{x:98,y:110,width:5,height:10,fill:'#7A5A48'},g);E('rect',{x:82,y:132,width:6,height:6,fill:'#FFD98A'},g);
+ if(WIN||SEA==='fall')for(let i=0;i<5;i++)E('circle',{cx:101+i*5+R()*3,cy:104-i*9,r:4+i*2.4,fill:u('smoke'),filter:u('b2')},g);
  /* near snow ground */
  E('path',{d:'M0 214 Q190 204 380 212 V300 H0Z',fill:u('snowN')},g);
- for(let i=0;i<40;i++)E('ellipse',{cx:R()*380,cy:222+R()*70,rx:3+R()*6,ry:1,fill:'#C9D6E3',opacity:.6},g);
+ if(WIN)for(let i=0;i<40;i++)E('ellipse',{cx:R()*380,cy:222+R()*70,rx:3+R()*6,ry:1,fill:'#C9D6E3',opacity:.6},g);
+ else{const gc=SEA==='fall'?['#8E9A4E','#B0A060','#6E7A38']:['#5E9A3A','#8CC45E','#4E8A2E'];for(let i=0;i<120;i++){const x=R()*380,y=218+R()*78,h=3+R()*5,b=(R()-.5)*3;E('path',{d:`M${x-1} ${y} Q${x+b*.5} ${y-h*.6} ${x+b} ${y-h} Q${x+b*.4} ${y-h*.5} ${x+1} ${y}Z`,fill:gc[Math.floor(R()*3)]},g)}}
+ if(SEA==='spring'){for(let i=0;i<3;i++)E('ellipse',{cx:60+i*110+R()*30,cy:262+R()*20,rx:16+R()*10,ry:3.5,fill:'#9CC8E0',opacity:.7},g);for(let i=0;i<22;i++){const x=R()*380,y=224+R()*70;E('circle',{cx:x,cy:y,r:1.8,fill:R()>.5?'#FFE24A':'#FFFFFF'},g)}}
+ if(SEA==='fall')for(let i=0;i<46;i++){const x=R()*380,y=222+R()*74;E('ellipse',{cx:x,cy:y,rx:2.6,ry:1.4,fill:['#D9782A','#C8462A','#E8B03A'][Math.floor(R()*3)],transform:`rotate(${R()*180} ${x} ${y})`},g)}
  /* ---- shed ---- */
  const X=136,Y=92,W=232,H=124,floor=Y+H;
- E('ellipse',{cx:X+W/2,cy:floor+6,rx:W/2+16,ry:9,fill:'#7E8A98',opacity:.45,filter:u('b4')},g);
+ E('ellipse',{cx:X+W/2,cy:floor+6,rx:W/2+16,ry:9,fill:P.shad,opacity:.45,filter:u('b4')},g);
  E('rect',{x:X+6,y:Y+12,width:W-12,height:H-12,fill:u('board')},g);
  for(let i=0;i<22;i++){const bx=X+6+i*10.2;E('line',{x1:bx,y1:Y+12,x2:bx,y2:floor,stroke:'#3E3024','stroke-width':.9},g);for(let k=0;k<3;k++){const yy=Y+20+R()*(H-30);E('path',{d:`M${bx+2+R()*5} ${yy} q1 6 0 ${10+R()*14}`,stroke:'#4E3E30','stroke-width':.5,fill:'none',opacity:.6},g)}}
  E('rect',{x:X+6,y:Y+12,width:W-12,height:28,fill:u('shade'),opacity:.8},g);
@@ -419,14 +429,17 @@ function drawWoodshed(svg,D){
  /* roof */
  E('path',{d:`M${X-14} ${Y+16} L${X+W+12} ${Y-2} L${X+W+12} ${Y+8} L${X-14} ${Y+26}Z`,fill:u('roof')},g);
  for(let i=0;i<26;i++){const x=X-12+i*10;E('line',{x1:x,y1:Y+17-i*.68,x2:x,y2:Y+25-i*.68,stroke:'#4A5258','stroke-width':.8},g)}
- E('path',{d:`M${X-16} ${Y+16} L${X+W+14} ${Y-2} Q${X+W+14} ${Y-10} ${X+W+4} ${Y-9} L${X-6} ${Y+8} Q${X-18} ${Y+9} ${X-16} ${Y+16}Z`,fill:'#FFFFFF'},g);
- E('path',{d:`M${X-16} ${Y+16} L${X+W+14} ${Y-2}`,stroke:'#C9D6E3','stroke-width':1.5},g);
- for(let i=0;i<18;i++){const x=X-8+i*13.5+R()*3,y=Y+20.5-(x-X+14)*.0776;E('path',{d:`M${x} ${y} l1 ${3+R()*7} l1 ${-3-R()*7}Z`,fill:'#EAF3FA',stroke:'#C9DCEB','stroke-width':.4},g)}
+ if(WIN){E('path',{d:`M${X-16} ${Y+16} L${X+W+14} ${Y-2} Q${X+W+14} ${Y-10} ${X+W+4} ${Y-9} L${X-6} ${Y+8} Q${X-18} ${Y+9} ${X-16} ${Y+16}Z`,fill:'#FFFFFF'},g);
+ E('path',{d:`M${X-16} ${Y+16} L${X+W+14} ${Y-2}`,stroke:'#C9D6E3','stroke-width':1.5},g)}
+ if(WIN)for(let i=0;i<18;i++){const x=X-8+i*13.5+R()*3,y=Y+20.5-(x-X+14)*.0776;E('path',{d:`M${x} ${y} l1 ${3+R()*7} l1 ${-3-R()*7}Z`,fill:'#EAF3FA',stroke:'#C9DCEB','stroke-width':.4},g)}
  /* goal sign on right post */
  const sx=X+W-64,sy=Y+34;E('line',{x1:sx+4,y1:sy-6,x2:sx+12,y2:sy-14,stroke:'#555','stroke-width':.8},g);E('line',{x1:sx+36,y1:sy-6,x2:sx+28,y2:sy-14,stroke:'#555','stroke-width':.8},g);
  E('rect',{x:sx-2,y:sy-6,width:44,height:16,rx:2,fill:D.open?'#F2C94C':'#EFE3C8',stroke:'#7A5C40'},g);TH.txt(g,sx+20,sy+5.5,D.open?'Full!':'Goal',{'text-anchor':'middle','font-size':9.5,fill:'#4A3220'});
+ if(SEA==='summer')for(let i=0;i<4;i++){const y=floor+2,h=40+(i%2)*10,xx=X-4-i*8;E('path',{d:`M${xx} ${y} L${xx} ${y-h}`,stroke:'#4E8A2E','stroke-width':2},g);E('ellipse',{cx:xx-5,cy:y-h*.5,rx:6,ry:2.6,fill:'#5E9A3A',transform:`rotate(-30 ${xx-5} ${y-h*.5})`},g);for(let k=0;k<12;k++)E('ellipse',{cx:xx,cy:y-h-5,rx:2.2,ry:5,fill:'#F6C232',transform:`rotate(${k*30} ${xx} ${y-h})`},g);E('circle',{cx:xx,cy:y-h,r:4,fill:'#6B4226'},g)}
+ if(SEA==='fall')[[X+6,floor+8,11],[X+28,floor+12,8],[X+W-40,floor+10,9]].forEach(([x,y,r])=>{E('ellipse',{cx:x,cy:y+r*.7,rx:r,ry:r*.25,fill:'#000',opacity:.25,filter:u('b1')},g);E('ellipse',{cx:x,cy:y,rx:r,ry:r*.8,fill:'#E07A2A'},g);E('ellipse',{cx:x,cy:y,rx:r*.45,ry:r*.8,fill:'none',stroke:'#B85A1A','stroke-width':1},g);E('path',{d:`M${x} ${y-r*.8} q2 -5 5 -5`,stroke:'#5E6A2A','stroke-width':2,fill:'none'},g)});
+ if(SEA==='spring')for(let i=0;i<6;i++){const x=X+8+i*9,y=floor+10;E('path',{d:`M${x} ${y} v-12`,stroke:'#5E9A3A','stroke-width':1.4},g);E('path',{d:`M${x-3} ${y-12} q3 -8 6 0 q-3 3 -6 0Z`,fill:['#F06A8A','#FFD24A','#B88AE8'][i%3]},g)}
  /* ---- foreground: chopping block + axe ---- */
- const bx=58,by=232;E('ellipse',{cx:bx+4,cy:by+34,rx:30,ry:6,fill:'#6E7E8E',opacity:.45,filter:u('b2')},g);
+ const bx=58,by=232;E('ellipse',{cx:bx+4,cy:by+34,rx:30,ry:6,fill:P.shad,opacity:.45,filter:u('b2')},g);
  E('path',{d:`M${bx-24} ${by} v28 q24 8 48 0 v-28Z`,fill:u('bark')},g);for(let k=0;k<7;k++)E('path',{d:`M${bx-22+k*7} ${by+4} q1 12 0 26`,stroke:'#2A1C12','stroke-width':.8,fill:'none',opacity:.7},g);
  E('ellipse',{cx:bx,cy:by,rx:24,ry:8,fill:u('oak')},g);for(let k=1;k<5;k++)E('ellipse',{cx:bx+1,cy:by,rx:k*5,ry:k*1.6,fill:'none',stroke:'#9C7448','stroke-width':.4},g);
  E('path',{d:`M${bx-24} ${by} a24 8 0 0 0 48 0 a24 8 0 0 0 -48 0`,fill:'none',stroke:'#E9DCC6','stroke-width':1.2,opacity:.8},g);
@@ -435,19 +448,19 @@ function drawWoodshed(svg,D){
  for(let i=0;i<5;i++){const a=R()*6.28,r=28+R()*10;E('path',{d:`M${bx+Math.cos(a)*r} ${by+20+Math.sin(a)*4} l3 -1 l-1 2Z`,fill:'#D9B47A'},g)}
  /* ---- kindling basket = today ---- */
  const kx=104,ky=250,kw=64,full=Math.min(D.v,1);
- E('ellipse',{cx:kx+kw/2,cy:ky+30,rx:kw/2+6,ry:5,fill:'#6E7E8E',opacity:.45,filter:u('b2')},g);
+ E('ellipse',{cx:kx+kw/2,cy:ky+30,rx:kw/2+6,ry:5,fill:P.shad,opacity:.45,filter:u('b2')},g);
  const pieces=14,n=Math.round(full*pieces);
  for(let i=0;i<n;i++){const c=i%7,r=Math.floor(i/7),x=kx+5+c*8.2+(r?4:0),y=ky+8-r*10;E('path',{d:`M${x} ${y+12} L${x+4} ${y-8} L${x+9} ${y+12}Z`,fill:i%3?u('oak'):u('ash'),stroke:'#6E4A2C','stroke-width':.5},g);E('path',{d:`M${x+4} ${y-8} L${x+9} ${y+12}`,stroke:'#4A3424','stroke-width':1.2},g)}
  E('path',{d:`M${kx} ${ky+12} h${kw} l-5 16 h${-kw+10}Z`,fill:u('wicker')},g);
- for(let k=0;k<3;k++)E('line',{x1:kx+2,y1:ky+16+k*4.5,x2:kx+kw-2,y2:ky+8+k*5.5,stroke:'#7A5630','stroke-width':.8,opacity:.8},g);for(let k=0;k<9;k++)E('line',{x1:kx+6+k*7,y1:ky+12,x2:kx+7+k*6.4,y2:ky+28,stroke:'#A88050','stroke-width':.6},g);
+ for(let k=0;k<3;k++)E('line',{x1:kx+2,y1:ky+16+k*4.5,x2:kx+kw-2,y2:ky+16+k*4.5,stroke:'#7A5630','stroke-width':.8,opacity:.8},g);for(let k=0;k<9;k++)E('line',{x1:kx+6+k*7,y1:ky+12,x2:kx+7+k*6.4,y2:ky+28,stroke:'#A88050','stroke-width':.6},g);
  E('path',{d:`M${kx+4} ${ky+12} Q${kx+kw/2} ${ky-34} ${kx+kw-4} ${ky+12}`,stroke:'#8E6A3E','stroke-width':3,fill:'none'},g);
  if(D.v>1)E('path',{d:`M${kx+kw+2} ${ky+26} l8 -3 l-2 5Z M${kx-6} ${ky+27} l7 -2 l-1 4Z`,fill:u('oak')},g);
  /* ---- last 12 days: split logs on the snow ---- */
  for(let i=0;i<12;i++){const x=190+i*15.5,y=284,s=D.days[i];
-  if(s==='none'){E('ellipse',{cx:x,cy:y+2,rx:5,ry:1.6,fill:'#C9D6E3'},g);continue}
-  E('ellipse',{cx:x+1,cy:y+4,rx:7,ry:2,fill:'#7E8A98',opacity:.4,filter:u('b1')},g);
+  if(s==='none'){E('ellipse',{cx:x,cy:y+2,rx:5,ry:1.6,fill:WIN?'#C9D6E3':'#6E8A44'},g);continue}
+  E('ellipse',{cx:x+1,cy:y+4,rx:7,ry:2,fill:P.shad,opacity:.4,filter:u('b1')},g);
   if(s==='on'){E('path',{d:`M${x-6} ${y+3} L${x-1} ${y-8} L${x-1} ${y+3}Z`,fill:u('oak'),stroke:'#6E4A2C','stroke-width':.4},g);E('path',{d:`M${x+6} ${y+3} L${x+1} ${y-8} L${x+1} ${y+3}Z`,fill:u('oak'),stroke:'#6E4A2C','stroke-width':.4},g)}
-  else{E('rect',{x:x-6,y:y-6,width:12,height:9,rx:1,fill:u('bark')},g);E('ellipse',{cx:x,cy:y-6,rx:6,ry:2.2,fill:u('oak')},g);E('ellipse',{cx:x,cy:y-7,rx:5,ry:1.6,fill:'#fff',opacity:.9},g)}}
+  else{E('rect',{x:x-6,y:y-6,width:12,height:9,rx:1,fill:u('bark')},g);E('ellipse',{cx:x,cy:y-6,rx:6,ry:2.2,fill:u('oak')},g);if(WIN)E('ellipse',{cx:x,cy:y-7,rx:5,ry:1.6,fill:'#fff',opacity:.9},g)}}
  return {cap:`${D.n} of 10 rows stacked`,today:'Kindling basket = today',fill:'#D9B47A'};
 }
 
@@ -537,6 +550,7 @@ function drawTeacup(svg,D){
  return {cap:`${D.n} of 10 macarons stacked`,today:'Tea level = today',fill:'#F7B8CC'};
 }
 
+
 /* ---------- garden (Today header) ---------- */
 const GS='http://www.w3.org/2000/svg';let gReady=null;
 function gel(t,a,p){const e=document.createElementNS(GS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
@@ -624,7 +638,8 @@ function renderGarden(c,eaten,budget){
     gFence(n,10,label,open);gReady.fence.dataset.n=n;
     cap=steady?lbTxt:`${lbTxt} · fence ${Math.round(prog*100)}% painted`;right=`${on} of 12 days in bloom`;$('#gBar').style.setProperty('--gfill','#a9d48c');
   }else{
-    const svg=$('#gSvg'),D={v,days:sts.map(x=>x.st),n,open};
+    const mo=+cur.slice(5,7),season=mo===12||mo<=2?'winter':mo<=5?'spring':mo<=8?'summer':'fall';
+    const svg=$('#gSvg'),D={v,days:sts.map(x=>x.st),n,open,season};$('#gSvg').closest('.garden').dataset.season=season;
     const r=theme==='woodshed'?drawWoodshed(svg,D):drawTeacup(svg,D);
     const mk=gel('g',{'data-n':n},svg);sts.forEach(({st})=>{gel('g',{'data-st':st},mk)});
     cap=steady?lbTxt:`${lbTxt} · ${theme==='woodshed'?`${n} of 10 rows stacked`:`${n} of 10 macarons`}`;right=theme==='woodshed'?`${on} of 12 logs split`:`${on} of 12 sweet days`;
