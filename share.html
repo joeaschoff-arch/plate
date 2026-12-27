@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Share a meal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b0f15);--ink:light-dark(#2a0f1b,#f8eaf0);--mut:light-dark(#6d5560,#c3a6b2);--line:light-dark(#8d7680,#8d7680);--link:light-dark(#8a1245,#ff9dc0)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#8a1245;color:#fff;padding:18px 16px}h1{margin:0;font-size:26px;line-height:1.15}header p{margin:4px 0 0}
+main,header div{max-width:640px;margin:auto}main{padding:16px;display:grid;gap:14px}
+label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=checkbox]{width:24px;height:24px;accent-color:#8a1245}
+textarea{width:100%;min-height:260px;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.b{display:grid;grid-template-columns:1fr 1fr;gap:10px}.b>*{min-height:52px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid var(--link);background:none;color:var(--link);font:600 17px system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.b .p{background:#ffc62e;border-color:#ffc62e;color:#2a0f1b}[hidden]{display:none!important}:focus-visible{outline:3px solid #ffc62e;outline-offset:2px}.m{color:var(--mut);font-size:14px;margin:0}
+</style></head><body>
+<header><div><h1 id="t">Share a meal</h1><p id="w"></p></div></header>
+<main id="app" hidden>
+<div class="b"><a class="p" id="sms">Text it</a><a class="p" id="mail">Email it</a><button id="more" hidden>More ways</button><button id="copy">Copy</button></div>
+<p class="m" id="st" role="status">You pick who gets it, and nothing sends until you press send in your own app.</p>
+<div><label><input type="checkbox" id="ci" checked>Include ingredients</label><label><input type="checkbox" id="cs" checked>Include cooking steps</label></div>
+<label for="msg" style="min-height:0;font-weight:600">Message (you can edit it)</label><textarea id="msg"></textarea>
+</main>
+<main id="none" hidden><p>Open a meal in the family meal planner and tap Text or email to share it here.</p></main>
+<script>
+/* The meal arrives after the # in the link, so it never reaches a server. */
+{
+const $=i=>document.getElementById(i),str=(v,n)=>String(v??'').slice(0,n),arr=(v,k,n)=>Array.isArray(v)?v.slice(0,k).map(x=>str(x,n)):[];
+let o=null;try{const h=/^#m=([\w-]{1,12000})$/.exec(location.hash);if(h){const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));if(j&&j.v===1&&j.t)o={t:str(j.t,100),w:str(j.w,80),s:str(j.s,60),i:arr(j.i,60,120),st:arr(j.st,12,600)}}}catch{}
+if(!o)$('none').hidden=false;else{
+ $('app').hidden=false;$('t').textContent=o.t;$('w').textContent=[o.w,o.s].filter(Boolean).join(', ');
+ const build=()=>{$('msg').value=[o.t,[o.w,o.s].filter(Boolean).join(', ')].filter(Boolean).join('\n')+($('ci').checked&&o.i.length?'\n\nIngredients\n'+o.i.map(x=>'- '+x).join('\n'):'')+($('cs').checked&&o.st.length?'\n\nSteps\n'+o.st.map((x,i)=>(i+1)+'. '+x).join('\n'):'');links()};
+ const links=()=>{const m=$('msg').value;$('sms').href='sms:?&body='+encodeURIComponent(m);$('mail').href='mailto:?subject='+encodeURIComponent(o.t)+'&body='+encodeURIComponent(m.replace(/\r?\n/g,'\r\n'))};
+ $('ci').onchange=$('cs').onchange=build;$('msg').oninput=links;build();
+ if(navigator.share){$('more').hidden=false;$('more').onclick=()=>navigator.share({title:o.t,text:$('msg').value}).catch(()=>{})}else $('copy').style.gridColumn='1/-1';
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('msg').value);$('st').textContent='Copied. Paste it into any message.'}catch{$('msg').focus();$('msg').select();$('st').textContent='Press and hold the selected text to copy it.'}};
+}
+addEventListener('hashchange',()=>location.reload());
+}
+</script></body></html>
