@@ -284,7 +284,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.7';
+const VER='3.8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -330,11 +330,30 @@ const tot=items=>items.reduce((a,i)=>{const q=num(i.qty)||1;a.cal+=num(i.cal)*q;
 
 /* ---------- views ---------- */
 let view='today';
+/* A meal sent from the family meal planner arrives as #log=<base64url JSON>. Nothing is saved until Add to log is tapped. */
+let planned=null;
+function readPlanned(){
+  const m=/^#log=([\w-]{1,4000})$/.exec(location.hash);if(!m)return;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  try{
+    const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+    const lim=(v,x)=>Math.min(x,Math.max(0,r0(num(v)))),str=(v,n)=>String(v??'').slice(0,n);
+    if(!o||o.v!==1||!str(o.n,1).trim())throw 0;
+    planned={d:/^\d{4}-\d\d-\d\d$/.test(o.d)&&o.d<=today()?o.d:today(),m:MEALS.includes(o.m)?o.m:guessMeal(),note:str(o.note,300),it:{name:str(o.n,80),portion:str(o.q,60),qty:1,cal:lim(o.cal,5000),p:lim(o.p,500),c:lim(o.c,900),f:lim(o.f,500),src:'planner'}};
+  }catch{toast('That planner link could not be read')}
+}
+function openPlanned(){
+  if(!planned||!profile)return;const x=planned;planned=null;cur=x.d;renderToday();
+  const dup=day(cur).items.some(i=>i.src==='planner'&&i.name===x.it.name&&i.meal===x.m);
+  openReview({title:'From your meal planner',items:[x.it],intro:(dup?'This meal is already in your log for that day. Add it again only if you had more. ':'')+(x.note?x.note+' ':'')+'If you ate more or less, change Servings before adding.'});
+  $('#rMeal').value=x.m;review.meal=x.m;
+}
+window.addEventListener('hashchange',()=>{readPlanned();if(planned&&profile)show('today')});
 function show(v){
   view=v;['boot','setup','today','trends','me'].forEach(id=>$('#'+id).classList.toggle('hide',id!==v));
   $('#tabs').classList.toggle('hide',v==='setup'||v==='boot');
   $$('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===v));
-  if(v==='today')renderToday();if(v==='trends')renderTrends();if(v==='me')renderMe();
+  if(v==='today'){renderToday();if(planned)setTimeout(openPlanned,0)}if(v==='trends')renderTrends();if(v==='me')renderMe();
   scrollTo(0,0);
 }
 $$('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
@@ -1251,6 +1270,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdat
   profile=await loadProfile();await loadDays();
   initAI();
   if(!ls.ok){const n=document.createElement('p');n.className='muted';n.style.cssText='font-size:13px;text-align:center;margin:10px 16px';n.textContent='This browser is blocking storage, so nothing will be saved. Turn off private/incognito mode.';$('#today .wrap:last-child')?.appendChild(n)}
+  readPlanned();
   if(profile)show('today');else openSetup(false);
 })();
 }
