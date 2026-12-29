@@ -114,6 +114,10 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 .gl{width:30px;height:38px;border:0;background:none;padding:0}.gl svg{width:100%;height:100%;display:block}
 .vit{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);margin-top:10px;padding-top:12px;cursor:pointer;min-height:48px}
 .vit input{position:absolute;opacity:0;width:1px;height:1px}.vit>span:last-child{display:flex;flex-direction:column}.vit .muted{font-size:13px}
+.vhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:10px;padding-top:12px}.vhead h3{font-size:18px}.vhead .muted{font-size:13px}.vit.first{border-top:0;margin-top:0;padding-top:4px}
+.vweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.vd{min-height:52px;border:0;background:none;color:inherit;border-radius:10px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px}.vd[aria-current=true]{background:var(--line);font-weight:700}
+.vd i{width:11px;height:11px;border-radius:50%;border:2px solid var(--redd);box-sizing:border-box}.vd i.on{background:var(--redd)}
 .vbox{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;transition:background .15s}
 .vit input:checked+.vbox{background:var(--red);border-color:var(--red)}.vit input:checked+.vbox::after{content:'';width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-2px)}
 .vit input:focus-visible+.vbox{outline:3px solid var(--redd);outline-offset:2px}
@@ -155,7 +159,11 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
       <div class="hrow"><div class="hhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l-1.6 17.2a2 2 0 0 1-2 1.8H9.6a2 2 0 0 1-2-1.8z"/><path d="M6.6 9h10.8"/></svg><div><h3>Water</h3><span class="muted" id="wTxt"></span></div></div>
         <div class="wbtns"><button class="wb" id="wMinus" aria-label="Remove a glass">−</button><button class="wb plus" id="wPlus" aria-label="Add a glass">+ Glass</button></div></div>
       <div class="glasses" id="glasses"></div>
-      <label class="vit"><input type="checkbox" id="vitBox"><span class="vbox" aria-hidden="true"></span><span><b>Took my vitamins</b><span class="muted" id="vitTxt"></span></span></label>
+      <div class="vhead"><h3>Vitamins</h3><span class="muted" id="vSum"></span></div>
+      <label class="vit first"><input type="checkbox" id="vmBox"><span class="vbox" aria-hidden="true"></span><span><b>Morning vitamins</b><span class="muted" id="vmTxt"></span></span></label>
+      <label class="vit"><input type="checkbox" id="veBox"><span class="vbox" aria-hidden="true"></span><span><b>Evening vitamins</b><span class="muted" id="veTxt"></span></span></label>
+      <div class="vweek" id="vWeek"></div>
+      <p class="muted" style="font-size:13px;margin:6px 0 0">Top dot is morning, bottom is evening. Tap a day to see or fix it.</p>
     </div>
     <div id="meals"></div>
     <div class="card">
@@ -304,7 +312,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.9';
+const VER='3.10';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -695,12 +703,26 @@ function renderHabits(){
   const n=Math.max(g,w),glass=(full,extra)=>`<svg viewBox="0 0 30 38"><path d="M4 3h22l-2.6 30.4a2 2 0 0 1-2 1.6H8.6a2 2 0 0 1-2-1.6z" fill="${full?(extra?'#7fc7ef':'#4aa3e8'):'none'}" stroke="${full?'#2e7fc2':'var(--line)'}" stroke-width="2"/>${full?'<path d="M7.4 11h15.2" stroke="#fff" stroke-opacity=".6" stroke-width="1.6"/>':''}</svg>`;
   $('#glasses').innerHTML=Array.from({length:n},(_,i)=>`<button class="gl" data-k="${i+1}" aria-label="Set water to ${i+1} glass${i?'es':''}">${glass(i<w,i>=g)}</button>`).join('');
   $$('#glasses .gl').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;setWater(k===w?k-1:k)});
-  $('#vitBox').checked=!!d.vit;$('#vitTxt').textContent=d.vit?(cur===today()?'Done for today':'Done that day'):(cur===today()?'Tap when you take them':'Not checked that day');
+renderVit();
 }
 function setWater(n){const d=day(cur);d.water=Math.max(0,Math.min(40,n));saveDay(cur);renderHabits();if(d.water===waterGoal()&&n>0)toast('Water goal met')}
 $('#wPlus').onclick=()=>setWater(r0(num(day(cur).water))+1);
 $('#wMinus').onclick=()=>setWater(r0(num(day(cur).water))-1);
-$('#vitBox').onchange=()=>{const d=day(cur);d.vit=$('#vitBox').checked;saveDay(cur);renderHabits()};
+/* vitamins: vm = morning, ve = evening. Holds the time it was checked, or true when a past day was filled in later. vit is the old single box, read as morning. */
+const vGet=(d,k)=>d?(k==='vm'?d.vm??d.vit:d.ve)||0:0;
+function renderVit(){
+  const d=day(cur),t=today(),now=cur===t;
+  for(const k of['vm','ve']){const v=vGet(d,k);$('#'+k+'Box').checked=!!v;$('#'+k+'Txt').textContent=v?(typeof v==='number'?'Taken at '+new Date(v).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Taken'):now?'Not taken yet':'Not checked that day'}
+  const n=!!vGet(d,'vm')+!!vGet(d,'ve');$('#vSum').textContent=n===2?'Both taken':n+' of 2 taken';
+  $('#vWeek').innerHTML=Array.from({length:7},(_,i)=>{const x=addD(t,i-6),q=days[x],m=!!vGet(q,'vm'),e=!!vGet(q,'ve'),dt=new Date(x+'T12:00');return `<button type="button" class="vd" data-d="${x}" aria-current="${x===cur}" aria-label="${dt.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}: morning ${m?'taken':'not checked'}, evening ${e?'taken':'not checked'}">${dt.toLocaleDateString('en-US',{weekday:'short'})}<i class="${m?'on':''}"></i><i class="${e?'on':''}"></i></button>`}).join('');
+  $$('#vWeek .vd').forEach(b=>b.onclick=()=>{cur=b.dataset.d;renderToday()});
+}
+for(const k of['vm','ve'])$('#'+k+'Box').onchange=e=>{const on=e.target.checked;if(newDay()){toast('It’s a new day. Tap again to check it.');return}const d=day(cur);d[k]=on?(cur===today()?Date.now():true):false;saveDay(cur);renderVit()};
+/* if the app stayed open past midnight, move on to the new day so nothing is logged to yesterday */
+let seenDay=today();
+function newDay(){const t=today();if(t===seenDay||!profile)return;const was=seenDay;seenDay=t;if(cur===was){cur=t;renderToday();return true}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))newDay()});
+setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))newDay()},30000);
 $('#wGoalSave').onclick=()=>{const v=r0(num($('#wGoal').value));if(!(v>=1&&v<=30)){toast('Enter 1 to 30 glasses');return}profile.waterGoal=v;saveProfile();toast('Water goal saved');};
 $('#prevD').onclick=()=>{cur=addD(cur,-1);renderToday()};
 $('#nextD').onclick=()=>{if(cur<today()){cur=addD(cur,1);renderToday()}};
