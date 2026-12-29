@@ -104,6 +104,19 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 .mac b{display:block;font-size:16px}
 .bar{height:6px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:#fff;border-radius:3px}
+.habits{margin-top:14px}
+@media (max-width:360px){.habits .oz{display:none}.wb.plus{padding:0 10px}}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hhead{display:flex;align-items:center;gap:10px;min-width:0}.hhead svg{width:28px;height:28px;flex:none;color:#3d8fd6}.hhead h3{font-size:18px}.hhead .muted{font-size:13px}
+.wbtns{display:flex;gap:8px;flex:none}.wb{min-height:44px;min-width:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:18px}
+.wb.plus{background:var(--red);border-color:var(--red);color:#fff;font-size:15px;padding:0 14px}
+.glasses{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.gl{width:30px;height:38px;border:0;background:none;padding:0}.gl svg{width:100%;height:100%;display:block}
+.vit{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);margin-top:10px;padding-top:12px;cursor:pointer;min-height:48px}
+.vit input{position:absolute;opacity:0;width:1px;height:1px}.vit>span:last-child{display:flex;flex-direction:column}.vit .muted{font-size:13px}
+.vbox{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;transition:background .15s}
+.vit input:checked+.vbox{background:var(--red);border-color:var(--red)}.vit input:checked+.vbox::after{content:'';width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-2px)}
+.vit input:focus-visible+.vbox{outline:3px solid var(--redd);outline-offset:2px}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:-14px;position:relative}
 .act{background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:86px;display:grid;place-items:center;gap:2px;padding:10px 4px;font-weight:600;font-size:14px;box-shadow:0 6px 18px rgba(60,20,10,.10)}
 .act svg{width:28px;height:28px;color:var(--redd)}
@@ -137,6 +150,12 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
       <button class="act" id="aPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Snap plate</button>
       <button class="act" id="aScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Barcode</button>
       <button class="act" id="aChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Describe</button>
+    </div>
+    <div class="card habits" id="habits">
+      <div class="hrow"><div class="hhead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l-1.6 17.2a2 2 0 0 1-2 1.8H9.6a2 2 0 0 1-2-1.8z"/><path d="M6.6 9h10.8"/></svg><div><h3>Water</h3><span class="muted" id="wTxt"></span></div></div>
+        <div class="wbtns"><button class="wb" id="wMinus" aria-label="Remove a glass">−</button><button class="wb plus" id="wPlus" aria-label="Add a glass">+ Glass</button></div></div>
+      <div class="glasses" id="glasses"></div>
+      <label class="vit"><input type="checkbox" id="vitBox"><span class="vbox" aria-hidden="true"></span><span><b>Took my vitamins</b><span class="muted" id="vitTxt"></span></span></label>
     </div>
     <div id="meals"></div>
     <div class="card">
@@ -193,6 +212,7 @@ label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
   <div class="wrap">
     <div class="card" id="meCalc"></div>
     <button class="btn pri" id="editP" style="width:100%">Edit profile and goal</button>
+    <div class="card"><h3 style="font-size:18px">Water goal</h3><p class="muted" style="margin:6px 0 10px;font-size:14px">Glasses per day (one glass = 8 oz).</p><div class="exrow"><input id="wGoal" type="number" inputmode="numeric" min="1" max="30" step="1"><button class="btn" id="wGoalSave">Save</button></div></div>
     <div class="card"><h3 style="font-size:18px">Today screen style</h3><p class="muted" style="margin:6px 0 10px;font-size:14px">Pick the picture at the top of Today. It only changes the look.</p><div class="seg" id="themeSeg"><button type="button" data-v="garden">Garden</button><button type="button" data-v="woodshed">Woodshed</button><button type="button" data-v="teacup">Teacup frog</button></div></div>
     <div class="card"><h3 style="font-size:18px">Photo estimates</h3><p class="muted" id="keySt" style="margin:6px 0 10px;font-size:14px"></p><button class="btn ghost" id="setKey" style="width:100%">Use my own AI keys (optional)</button></div>
     <div class="card"><h3 style="font-size:18px">Backup</h3><p class="muted" style="margin:6px 0 10px;font-size:14px">Your log is saved on this phone. Save a backup file now and then, or to move to a new phone.</p><div style="display:flex;gap:10px"><button class="btn" id="bkOut" style="flex:1">Save backup</button><button class="btn ghost" id="bkIn" style="flex:1">Restore</button></div></div>
@@ -284,7 +304,7 @@ nav.tabs button[aria-current=true]{color:var(--redd)}
 <script>
 
 {
-const VER='3.8';
+const VER='3.9';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -367,6 +387,7 @@ function renderToday(){
   $('#remainLbl').textContent=left>=0?'calories left':'calories over';
   const fp=Math.round(t.cal/Math.max(1,budget)*100);$('#gFill').style.width=Math.min(100,fp)+'%';$('#gFill').classList.toggle('over',fp>100);$('#gPct').textContent=fp+'%';$('#gBar').setAttribute('aria-valuenow',Math.min(100,fp));
   try{renderGarden(c,t.cal,budget)}catch(e){console.error(e)}
+  renderHabits();
   $('#eTarget').textContent=fmt(c.target);$('#eFood').textContent='− '+fmt(t.cal);$('#eEx').textContent='+ '+fmt(ex);
   $('#macros').innerHTML=[['Protein',t.p,c.prot],['Carbs',t.c,c.carb],['Fat',t.f,c.fat]].map(([n,v,g])=>`<div class="mac">${n}<b>${r0(v)} / ${g}g</b><div class="bar"><i style="width:${Math.min(100,v/g*100)}%"></i></div></div>`).join('');
   $('#meals').innerHTML=MEALS.map(m=>{
@@ -667,6 +688,20 @@ function renderGarden(c,eaten,budget){
   $('#gCap').innerHTML=`<span>${esc(cap)}</span><span>${esc(right)}</span>`;
 }
 
+function waterGoal(){const g=r0(num(profile.waterGoal));return g>=1&&g<=30?g:8}
+function renderHabits(){
+  const d=day(cur),w=Math.max(0,r0(num(d.water))),g=waterGoal(),done=w>=g;
+  $('#wTxt').innerHTML=`${w} of ${g} glasses<span class="oz"> · ${w*8} oz</span>${done?' · goal met':''}`;$('#wMinus').disabled=!w;
+  const n=Math.max(g,w),glass=(full,extra)=>`<svg viewBox="0 0 30 38"><path d="M4 3h22l-2.6 30.4a2 2 0 0 1-2 1.6H8.6a2 2 0 0 1-2-1.6z" fill="${full?(extra?'#7fc7ef':'#4aa3e8'):'none'}" stroke="${full?'#2e7fc2':'var(--line)'}" stroke-width="2"/>${full?'<path d="M7.4 11h15.2" stroke="#fff" stroke-opacity=".6" stroke-width="1.6"/>':''}</svg>`;
+  $('#glasses').innerHTML=Array.from({length:n},(_,i)=>`<button class="gl" data-k="${i+1}" aria-label="Set water to ${i+1} glass${i?'es':''}">${glass(i<w,i>=g)}</button>`).join('');
+  $$('#glasses .gl').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;setWater(k===w?k-1:k)});
+  $('#vitBox').checked=!!d.vit;$('#vitTxt').textContent=d.vit?(cur===today()?'Done for today':'Done that day'):(cur===today()?'Tap when you take them':'Not checked that day');
+}
+function setWater(n){const d=day(cur);d.water=Math.max(0,Math.min(40,n));saveDay(cur);renderHabits();if(d.water===waterGoal()&&n>0)toast('Water goal met')}
+$('#wPlus').onclick=()=>setWater(r0(num(day(cur).water))+1);
+$('#wMinus').onclick=()=>setWater(r0(num(day(cur).water))-1);
+$('#vitBox').onchange=()=>{const d=day(cur);d.vit=$('#vitBox').checked;saveDay(cur);renderHabits()};
+$('#wGoalSave').onclick=()=>{const v=r0(num($('#wGoal').value));if(!(v>=1&&v<=30)){toast('Enter 1 to 30 glasses');return}profile.waterGoal=v;saveProfile();toast('Water goal saved');};
 $('#prevD').onclick=()=>{cur=addD(cur,-1);renderToday()};
 $('#nextD').onclick=()=>{if(cur<today()){cur=addD(cur,1);renderToday()}};
 $('#exSave').onclick=()=>{day(cur).ex=Math.max(0,num($('#exIn').value));saveDay(cur);renderToday();toast('Exercise saved')};
@@ -1179,7 +1214,7 @@ function renderAdapt(){
 
 /* ---------- profile ---------- */
 function renderMe(){
-  syncThemeSeg();const c=calc(profile),p=profile;
+  syncThemeSeg();$('#wGoal').value=waterGoal();const c=calc(profile),p=profile;
   $('#meCalc').innerHTML=[['Resting burn (BMR)',fmt(c.bmr)],['× activity '+p.act,fmt(c.formula)],...(c.useAdapt?[['Measured maintenance (in use)',fmt(c.maint)]]:[]),['Goal adjustment',(p.goal>0?'+':'')+fmt(p.goal)],['Daily target',fmt(c.target)],['Protein',c.prot+' g'],['Carbs',c.carb+' g'],['Fat',c.fat+' g']].map(([k,v])=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('')+(c.capped?`<p class="muted" style="font-size:14px;margin:8px 0 0">${c.capped}</p>`:'');
 }
 $('#editP').onclick=()=>openSetup(true);
