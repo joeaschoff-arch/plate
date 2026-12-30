@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>Share a meal</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1b0f15);--ink:light-dark(#2a0f1b,#f8eaf0);--mut:light-dark(#6d5560,#c3a6b2);--line:light-dark(#8d7680,#8d7680);--link:light-dark(#8a1245,#ff9dc0)}
+:root{color-scheme:light;--bg:#fff;--ink:#2a0f1b;--mut:#6d5560;--line:#8d7680;--link:#8a1245}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1b0f15;--ink:#f8eaf0;--mut:#c3a6b2;--line:#8d7680;--link:#ff9dc0}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 header{background:#8a1245;color:#fff;padding:18px 16px}h1{margin:0;font-size:26px;line-height:1.15}header p{margin:4px 0 0}
 main,header div{max-width:640px;margin:auto}main{padding:16px;display:grid;gap:14px}
